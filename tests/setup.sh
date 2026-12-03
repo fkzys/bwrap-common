@@ -6,12 +6,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# ── Source ──────────────────────────────────────────────────
-
 . ./bwrap-common.sh || { echo "FATAL: cannot source bwrap-common.sh"; exit 1; }
 
-# ── Setup ───────────────────────────────────────────────────
-
+# Setup
 TMPDIR_TEST=$(mktemp -d) || {
     echo "FATAL: cannot create temporary directory" >&2
     exit 1
@@ -29,8 +26,7 @@ _test_cleanup() {
 }
 trap _test_cleanup EXIT
 
-# ── seccomp fixtures ────────────────────────────────────────
-
+# seccomp fixtures
 SECCOMP_ARCH=$(_bwrap_seccomp_arch)
 if ! SECCOMP_MAGIC=$(_bwrap_seccomp_arch_magic "$SECCOMP_ARCH"); then
     # Do not silently pretend an unsupported host is x86_64.  BWRAP_SECCOMP_ARCH

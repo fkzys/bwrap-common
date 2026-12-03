@@ -6,7 +6,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# ── bwrap_dbus_system ───────────────────────────────────────
 
 section "bwrap_dbus_system"
 
@@ -14,7 +13,6 @@ U=()
 bwrap_dbus_system U
 ok "bwrap_dbus_system runs without error"
 
-# ── bwrap_dbus_filtered ─────────────────────────────────────
 
 section "bwrap_dbus_filtered"
 
@@ -134,7 +132,6 @@ PATH="$EMPTY_PATH" DBUS_SESSION_BUS_ADDRESS="$NO_PROXY_ADDR" bwrap_gui_finish DG
 DGU_RC=$?
 [[ $DGU_RC -eq 0 ]] && ok "dbus=unfiltered does not require the proxy" || fail "dbus=unfiltered returned $DGU_RC"
 
-# ── bwrap_dbus_system_filtered ──────────────────────────────
 
 section "bwrap_dbus_system_filtered"
 
@@ -192,8 +189,7 @@ has_arg DSYS_LINES "/run/dbus" && ok "system filtered creates /run/dbus" || fail
 has_arg DSYS_LINES "/run/dbus/system_bus_socket" && ok "system filtered binds the system bus socket" || fail "system filtered missing system bus bind"
 has_triple DSYS_LINES "--setenv" "DBUS_SYSTEM_BUS_ADDRESS" "unix:path=/run/dbus/system_bus_socket" && ok "system filtered exports the system bus address" || fail "system filtered missing system bus env"
 
-# Real xdg-dbus-proxy is a hard test dependency: these proxy tests must fail,
-# not skip, when it is missing.
+# These proxy tests will fail when xdg-dbus-proxy is missing.
 if ! command -v xdg-dbus-proxy >/dev/null 2>&1; then
     fail "xdg-dbus-proxy is required for the D-Bus proxy tests"
 else

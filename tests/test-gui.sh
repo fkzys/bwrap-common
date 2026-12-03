@@ -6,7 +6,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# ── bwrap_gui_setup ─────────────────────────────────────────
 
 section "bwrap_gui_setup"
 
@@ -53,7 +52,6 @@ Q=()
 bwrap_gui_setup Q yes
 ok "bwrap_gui_setup with x11=yes runs without error"
 
-# ── bwrap_gui_setup (gpu toggle) ─────────────────────────────
 
 section "bwrap_gui_setup (gpu toggle)"
 
@@ -95,7 +93,6 @@ else
     fail "gpu=no leaks GPU resources"
 fi
 
-# ── bwrap_gui_setup (net/gpu independence) ───────────────────
 
 section "bwrap_gui_setup (net/gpu independence)"
 
@@ -152,7 +149,6 @@ else
     skip "net=yes gpu=yes resolv assertion (/etc/resolv.conf is not a symlink)"
 fi
 
-# ── bwrap_gui_finish ────────────────────────────────────────
 
 section "bwrap_gui_finish"
 
@@ -207,7 +203,6 @@ else
     skip "malloc=no stub bind (libhardened_malloc.so.empty not installed)"
 fi
 
-# ── bwrap_hardened_malloc ──────────────────────────────────
 
 section "bwrap_hardened_malloc"
 
@@ -253,7 +248,6 @@ else
         && ok "gui_finish default reports the missing library" || fail "gui_finish default error is unclear"
 fi
 
-# ── bwrap_gui_finish (seccomp) ──────────────────────────────
 
 section "bwrap_gui_finish (seccomp)"
 

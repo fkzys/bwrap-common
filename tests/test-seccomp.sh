@@ -6,7 +6,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# ── bwrap_seccomp ───────────────────────────────────────────
 
 section "bwrap_seccomp"
 
@@ -384,7 +383,6 @@ else
 fi
 _bwrap_seccomp_close_fds
 
-# ── seccomp architecture mapping ────────────────────────────
 
 section "seccomp architecture mapping"
 

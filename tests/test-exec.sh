@@ -6,8 +6,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# ── bwrap_exec ──────────────────────────────────────────────
-
 section "bwrap_exec"
 
 FAKEBIN="${TMPDIR_TEST}/fakebin"
@@ -126,7 +124,7 @@ run_bwrap_exec_bundled_proxy() {
     )
 }
 
-# Test 1: Exec branch (no proxy pids) - exit status 0 propagates; forwarded args captured exactly
+# Exec branch with no proxy pids - exit status 0 propagates; forwarded args captured exactly
 ARGS_FILE1="${TMPDIR_TEST}/args1"
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
 export FAKE_BWRAP_ARGS_FILE="$ARGS_FILE1"
@@ -142,7 +140,7 @@ else
     fail "exec branch propagates exit 0 and forwards args exactly (spaces/empty preserved)"
 fi
 
-# Test 2: Exec branch does not run _bwrap_dbus_cleanup
+# Exec branch does not run _bwrap_dbus_cleanup
 CLEANUP_MARKER2="${TMPDIR_TEST}/cleanup2"
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
 export FAKE_BWRAP_ARGS_FILE="${TMPDIR_TEST}/args2"
@@ -160,7 +158,7 @@ else
     fail "exec branch does not run _bwrap_dbus_cleanup"
 fi
 
-# Test 3: Exec branch inherits stdin from fd 0
+# Exec branch inherits stdin from fd 0
 STDIN_FILE3="${TMPDIR_TEST}/stdin3"
 PAYLOAD3=$'hello\nworld'
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
@@ -175,7 +173,7 @@ else
     fail "exec branch inherits stdin from fd 0"
 fi
 
-# Test 4: Proxy branch stdin regression (THE d308327 test)
+# Proxy branch stdin regression (THE d308327 test)
 STDIN_FILE4="${TMPDIR_TEST}/stdin4"
 PAYLOAD4=$'pipe-data-12345'
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
@@ -190,7 +188,7 @@ else
     fail "proxy branch inherits stdin from pipe (regression test for d308327)"
 fi
 
-# Test 5: Proxy branch forwards args exactly and exits 0
+# Proxy branch forwards args exactly and exits 0
 ARGS_FILE5="${TMPDIR_TEST}/args5"
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
 export FAKE_BWRAP_ARGS_FILE="$ARGS_FILE5"
@@ -207,7 +205,7 @@ else
     fail "proxy branch forwards args exactly and exits 0"
 fi
 
-# Test 6: Proxy branch propagates non-zero exit status and runs cleanup exactly once
+# Proxy branch propagates non-zero exit status and runs cleanup exactly once
 ARGS_FILE6="${TMPDIR_TEST}/args6"
 CLEANUP_FILE6="${TMPDIR_TEST}/cleanup6"
 : > "$CLEANUP_FILE6"
@@ -224,7 +222,7 @@ else
     fail "proxy branch propagates non-zero exit status and runs cleanup exactly once"
 fi
 
-# Test 7: Proxy branch: cleanup runs first, then the caller's EXIT trap,
+# Proxy branch: cleanup runs first, then the caller's EXIT trap,
 # with the original bwrap exit status preserved.
 ARGS_FILE7="${TMPDIR_TEST}/args7"
 ORDER_FILE7="${TMPDIR_TEST}/order7"
@@ -252,11 +250,9 @@ else
     fail "proxy branch EXIT order/status (rc=$RC7, got='$GOT_ORDER7', want='$EXPECTED_ORDER7')"
 fi
 
-# ── bwrap_exec_bundled ──────────────────────────────────────
-
 section "bwrap_exec_bundled"
 
-# Test 8: options are expanded from --args and forwarded before the command
+# Options are expanded from --args and forwarded before the command
 ARGS_FILE8="${TMPDIR_TEST}/args8"
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
 unset FAKE_BWRAP_ARGS_FD_PATH_FILE FAKE_BWRAP_CMDLINE_FILE
@@ -280,7 +276,7 @@ else
     fail "bundled exec args mismatch (rc=$RC8)"
 fi
 
-# Test 9: option values are absent from bwrap's cmdline; the args fd is unlinked
+# Option values are absent from bwrap's cmdline; the args fd is unlinked
 ARGS_FILE9="${TMPDIR_TEST}/args9"
 CMDLINE_FILE9="${TMPDIR_TEST}/cmdline9"
 FD_PATH_FILE9="${TMPDIR_TEST}/fdpath9"
@@ -311,7 +307,7 @@ else
     fail "bundled exec secret/fd visibility (rc=$RC9, contains=$CONTAINS9, fd='$FD_PATH9')"
 fi
 
-# Test 10: an empty options array falls back to a plain command invocation
+# An empty options array falls back to a plain command invocation
 ARGS_FILE10="${TMPDIR_TEST}/args10"
 FD_PATH_FILE10="${TMPDIR_TEST}/fdpath10"
 rm -f -- "$FD_PATH_FILE10"
@@ -332,7 +328,7 @@ else
     fail "bundled exec empty-array path mismatch (rc=$RC10)"
 fi
 
-# Test 11: proxy branch expands --args, propagates status, cleans up once, keeps stdin
+# Proxy branch expands --args, propagates status, cleans up once, keeps stdin
 ARGS_FILE11="${TMPDIR_TEST}/args11"
 STDIN_FILE11="${TMPDIR_TEST}/stdin11"
 CLEANUP_FILE11="${TMPDIR_TEST}/cleanup11"
@@ -361,7 +357,7 @@ else
     fail "bundled proxy branch (rc=$RC11, cleanup=$CLEANUP_COUNT11)"
 fi
 
-# Test 12: no private staging directory fails closed without running bwrap
+# No private staging directory fails closed without running bwrap
 ARGS_FILE12="${TMPDIR_TEST}/args12"
 rm -f -- "$ARGS_FILE12"
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
@@ -388,7 +384,7 @@ else
     fail "bundled exec fail-closed path (rc=$RC12)"
 fi
 
-# Test 13: bundled mode requires -- before the command
+# Bundled mode requires -- before the command
 ARGS_FILE13="${TMPDIR_TEST}/args13"
 rm -f -- "$ARGS_FILE13"
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
@@ -412,7 +408,7 @@ else
     fail "bundled mode missing -- (rc=$RC13)"
 fi
 
-# Test 14: a consumed seccomp descriptor is refreshed for the next run in both
+# Consumed seccomp descriptor is refreshed for the next run in both
 # flat and bundled modes.
 SECCOMP_LEN14_FLAT="${TMPDIR_TEST}/seccomp-len14-flat"
 SECCOMP_LEN14_BUNDLED="${TMPDIR_TEST}/seccomp-len14-bundled"
@@ -441,7 +437,7 @@ else
     fail "seccomp refresh (flat=$RC14_FLAT/$GOT14_FLAT, bundled=$RC14_BUNDLED/$GOT14_BUNDLED, want=$SECCOMP_SIZE14)"
 fi
 
-# Test 15: a gui_finish marker stays with its array and cannot arm another exec
+# Gui_finish marker stays with its array and cannot arm another exec
 ARGS_FILE15="${TMPDIR_TEST}/args15"
 unset FAKE_BWRAP_ARGS_FILE FAKE_BWRAP_STDIN_FILE FAKE_BWRAP_EXIT FAKE_CLEANUP_FILE
 unset FAKE_BWRAP_ARGS_FD_PATH_FILE FAKE_BWRAP_CMDLINE_FILE

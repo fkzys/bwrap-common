@@ -6,8 +6,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# ── Guard re-source ─────────────────────────────────────────
-
+# Re-source
 section "Source guard"
 
 . ./bwrap-common.sh
@@ -41,7 +40,6 @@ _tests_root="$PWD"
 ) && ok "symlinked entry point resolves its sibling modules" ||
     fail "symlinked entry point failed to find its modules"
 
-# ── Function definitions ───────────────────────────────────
 
 section "Function definitions"
 
@@ -64,13 +62,11 @@ for fn in "${FUNCTIONS[@]}"; do
     declare -f "$fn" >/dev/null 2>&1 && ok "function $fn defined" || fail "function $fn not defined"
 done
 
-# ── VERSION ─────────────────────────────────────────────────
 
 section "VERSION"
 
 [[ -n "${VERSION:-}" ]] && ok "VERSION is set ('$VERSION')" || fail "VERSION not set"
 
-# ── bwrap_base ──────────────────────────────────────────────
 
 section "bwrap_base"
 
@@ -136,7 +132,6 @@ else
     fail "invalid bwrap_base shm mode (rc=$SHM_INVALID_RC, stderr=$(cat "$SHM_INVALID_ERR" 2>/dev/null))"
 fi
 
-# ── bwrap_home_tmpfs ────────────────────────────────────────
 
 section "bwrap_home_tmpfs"
 
@@ -146,7 +141,6 @@ bwrap_home_tmpfs B
 has_pair B "--tmpfs" "$HOME"           && ok "--tmpfs \$HOME present"        || fail "--tmpfs \$HOME missing"
 has_pair B "--dir" "${HOME}/.config"   && ok "--dir ~/.config present"       || fail "--dir ~/.config missing"
 
-# ── bwrap_env_base ──────────────────────────────────────────
 
 section "bwrap_env_base"
 
@@ -158,7 +152,6 @@ has_sequence C "--setenv" "TERM" "${TERM:-xterm-256color}" && ok "sets TERM" || 
 has_pair C "--setenv" "XDG_RUNTIME_DIR" && ok "sets XDG_RUNTIME_DIR" || fail "XDG_RUNTIME_DIR missing"
 has_sequence C "--setenv" "XDG_CACHE_HOME" "${HOME}/.cache" && ok "normalizes XDG_CACHE_HOME to private HOME/.cache" || fail "XDG_CACHE_HOME not normalized"
 
-# ── bwrap_sandbox ──────────────────────────────────────────
 
 section "bwrap_sandbox"
 
@@ -168,7 +161,6 @@ has_arg D "--unshare-all"     && ok "--unshare-all present"     || fail "--unsha
 has_arg D "--die-with-parent" && ok "--die-with-parent present" || fail "--die-with-parent missing"
 has_arg D "--new-session"     && ok "--new-session present"     || fail "--new-session missing"
 
-# ── bwrap_sandbox with network ──────────────────────────────
 
 section "bwrap_sandbox (network=yes)"
 
@@ -176,7 +168,6 @@ E=()
 bwrap_sandbox E yes
 has_arg E "--share-net" && ok "--share-net present" || fail "--share-net missing"
 
-# ── bwrap_sandbox without new-session ───────────────────────
 
 section "bwrap_sandbox (network=no, new_session=no)"
 
@@ -184,7 +175,6 @@ F=()
 bwrap_sandbox F no no
 has_arg F "--new-session" && fail "--new-session should not be present" || ok "--new-session correctly absent"
 
-# ── bwrap_no_hardened_malloc ────────────────────────────────
 
 section "bwrap_no_hardened_malloc"
 
@@ -199,7 +189,6 @@ else
     skip "stub binds (libhardened_malloc.so.empty not installed)"
 fi
 
-# ── bwrap_runtime_dir ───────────────────────────────────────
 
 section "bwrap_runtime_dir"
 
@@ -208,7 +197,6 @@ bwrap_runtime_dir H
 [[ ${#H[@]} -gt 0 ]]                    && ok "produces non-empty array"         || fail "empty array"
 has_pair H "--dir" "${XDG_RUNTIME_DIR}"  && ok "--dir \$XDG_RUNTIME_DIR present"  || fail "--dir \$XDG_RUNTIME_DIR missing"
 
-# ── bwrap_gpu / bwrap_lib64 ─────────────────────────────────
 
 section "bwrap_gpu / bwrap_lib64"
 
@@ -220,7 +208,6 @@ J=()
 bwrap_lib64 J
 [[ ${#J[@]} -gt 0 ]] && ok "bwrap_lib64 produces non-empty array" || fail "bwrap_lib64 empty"
 
-# ── bwrap_bind_dir ──────────────────────────────────────────
 
 section "bwrap_bind_dir"
 
@@ -230,7 +217,6 @@ bwrap_bind_dir K "$BIND_TARGET"
 [[ -d "$BIND_TARGET" ]]           && ok "creates target directory"   || fail "did not create directory"
 has_pair K "--bind" "$BIND_TARGET" && ok "--bind target present"      || fail "--bind target missing"
 
-# ── bwrap_bind_dir multiple dirs ────────────────────────────
 
 section "bwrap_bind_dir (multiple)"
 
@@ -241,7 +227,6 @@ bwrap_bind_dir L "${TMPDIR_TEST}/a" "${TMPDIR_TEST}/b"
 count=$(count_flag L "--bind")
 [[ $count -eq 2 ]] && ok "2 --bind flags present" || fail "expected 2 --bind, got $count"
 
-# ── bwrap_ro_bind_dir ──────────────────────────────────────
 
 section "bwrap_ro_bind_dir"
 
@@ -253,14 +238,12 @@ N=()
 bwrap_ro_bind_dir N "/nonexistent/path/12345"
 [[ ${#N[@]} -eq 0 ]] && ok "skips nonexistent path" || fail "should skip nonexistent path"
 
-# ── require_dir ─────────────────────────────────────────────
 
 section "require_dir"
 
 require_dir /tmp 2>/dev/null                && ok "require_dir /tmp succeeds"           || fail "require_dir /tmp failed"
 (require_dir /nonexistent/path 2>/dev/null)  && fail "require_dir should fail on missing" || ok "require_dir rejects missing path"
 
-# ── bwrap_fcitx ─────────────────────────────────────────────
 
 section "bwrap_fcitx"
 
@@ -318,8 +301,6 @@ _bwrap_fcitx_close_fds
 rm -rf "${FCTX_RT}"
 
 
-# ── bwrap_ssh_agent ─────────────────────────────────────────
-
 section "bwrap_ssh_agent"
 
 unset SSH_AUTH_SOCK 2>/dev/null || true
@@ -327,7 +308,6 @@ T=()
 bwrap_ssh_agent T
 [[ ${#T[@]} -eq 0 ]] && ok "empty without SSH_AUTH_SOCK" || fail "should be empty without socket"
 
-# ── unavailable-resource warnings ───────────────────────────
 
 section "unavailable-resource warnings"
 
