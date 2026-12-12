@@ -210,6 +210,23 @@ NRES=$?
     && ok "binds ancestors before descendants" || fail "nested bind order: rc=$NRES args=${N[*]}"
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
 
+# Callers such as ci_cont run under set -e; bwrap_fuse_rw must not abort them.
+# Run the subshell standalone: under "if ( ... )" bash ignores set -e inside.
+(
+    set -euo pipefail
+    SE=()
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+        bwrap_fuse_rw SE tmpfs "$D1" "$D2"
+    [[ ${#SE[@]} -eq 6 ]]
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
+)
+SET_E_RC=$?
+if [[ $SET_E_RC -eq 0 ]]; then
+    ok "does not abort a set -e caller with several directories"
+else
+    fail "set -e aborted bwrap_fuse_rw (rc=$SET_E_RC)"
+fi
+
 # An overlay tree is locked so two runs cannot share one upper layer.
 if command -v flock >/dev/null 2>&1; then
     LOCKSTORE=$(mktemp -d "${TMPDIR_TEST}/lock.XXXXXX")

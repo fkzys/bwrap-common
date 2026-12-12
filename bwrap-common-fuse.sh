@@ -212,7 +212,7 @@ bwrap_fuse_rw() {
             _slashes=${_resolved//[!\/]/}
             _at=0
             while (( _at < ${#_sorted[@]} )) && (( ${#_depth[_at]} <= ${#_slashes} )); do
-                (( _at++ ))
+                _at=$((_at + 1))
             done
             _sorted=("${_sorted[@]:0:_at}" "$_resolved" "${_sorted[@]:_at}")
             _depth=("${_depth[@]:0:_at}" "$_slashes" "${_depth[@]:_at}")
