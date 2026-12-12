@@ -227,6 +227,26 @@ else
     fail "set -e aborted bwrap_fuse_rw (rc=$SET_E_RC)"
 fi
 
+# The library is documented to be loaded from a helper function (_src pattern).
+# Load it that way in a fresh shell: a plain "declare -A" registry would be
+# function-local and cleanup would abort on the path subscript.
+LIB_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+SRC_FN_RC=0
+bash -c '
+    set -euo pipefail
+    _src() { local p; p=$1 && . "$p" || exit 1; }
+    _src "$1/bwrap-common.sh"
+    export PATH="$2:$PATH" FAKE_FUSE_LOG="$3" FAKE_UMOUNT_LOG="$4"
+    SF=()
+    bwrap_fuse_rw SF tmpfs "$5"
+    _bwrap_fuse_cleanup
+' _ "$LIB_ROOT" "$FUSE_FAKEBIN" "$FUSE_LOG" "$UMOUNT_LOG" "$D1" >/dev/null 2>&1 || SRC_FN_RC=$?
+if [[ $SRC_FN_RC -eq 0 ]]; then
+    ok "works when sourced from a helper function"
+else
+    fail "sourcing from a helper function breaks the overlay registry (rc=$SRC_FN_RC)"
+fi
+
 # An overlay tree is locked so two runs cannot share one upper layer.
 if command -v flock >/dev/null 2>&1; then
     LOCKSTORE=$(mktemp -d "${TMPDIR_TEST}/lock.XXXXXX")

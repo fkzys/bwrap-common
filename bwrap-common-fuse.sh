@@ -12,7 +12,7 @@
 
 _BWRAP_FUSE_DIRS=()
 _BWRAP_FUSE_LOCKS=()
-declare -A _BWRAP_FUSE_KEEP=()
+declare -gA _BWRAP_FUSE_KEEP=()
 
 # Reject paths fuse-overlayfs would split the -o string on.
 _bwrap_fuse_path_safe() {
