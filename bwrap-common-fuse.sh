@@ -220,7 +220,7 @@ bwrap_fuse_rw() {
         _dirs=("${_sorted[@]}")
     fi
 
-    local _uid _gid _tmp _meta _fusermount _part
+    local _uid _gid _tmp _meta _fusermount _part _probe
     _uid=$(id -u)
     _gid=$(id -g)
     _fusermount=fusermount3
@@ -236,6 +236,19 @@ bwrap_fuse_rw() {
         # Overlay internals live under a reserved ".bwrap" dir so a normal
         # directory named upper/work/merged cannot collide with them.
         _meta="$_tmp/.bwrap"
+        # mkdir -p must not walk out of the store through a symlinked
+        # component (e.g. STORE/usr -> /elsewhere): probe the deepest existing
+        # prefix of the tree path before creating anything.
+        if (( _use_store )); then
+            _probe=$_tmp
+            while [[ $_probe != / && ! -e $_probe && ! -L $_probe ]]; do
+                _probe=${_probe%/*}
+            done
+            if [[ $_probe != "$(realpath -e -- "$_probe" 2>/dev/null)" ]]; then
+                echo "bwrap_fuse_rw: refusing symlink in overlay tree: $_probe" >&2
+                return 1
+            fi
+        fi
         if ! mkdir -p -- "$_tmp" "$_meta"; then
             echo "bwrap_fuse_rw: cannot create overlay tree: $_tmp" >&2
             return 1

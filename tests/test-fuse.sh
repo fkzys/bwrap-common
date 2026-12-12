@@ -176,7 +176,7 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
     bwrap_fuse_rw SY "$SYMLINK_STORE" "$D1" 2>"${TMPDIR_TEST}/fuse-symlink.err"
 [[ $? -eq 1 && ${#SY[@]} -eq 0 ]] && ok "refuses a symlinked .bwrap in the store" \
     || fail "symlinked .bwrap accepted"
-[[ -f "$SYMLINK_TARGET/keep" && ! -e "$SYMLINK_TARGET/upper" ]] \
+[[ -f "$SYMLINK_TARGET/keep" && ! -e "$SYMLINK_TARGET/upper" && ! -e "$SYMLINK_TARGET/work" ]] \
     && ok "leaves the symlink target untouched" || fail "symlink target was modified"
 grep -q "refusing symlink in overlay tree" "${TMPDIR_TEST}/fuse-symlink.err" \
     && ok "reports the symlinked overlay component" || fail "missing symlink error"
@@ -190,6 +190,21 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
     bwrap_fuse_rw SC "$SYMLINK_COMP" "$D1" 2>/dev/null
 [[ $? -eq 1 && ${#SC[@]} -eq 0 ]] && ok "refuses a symlinked tree component in .bwrap" \
     || fail "symlinked tree component accepted"
+
+# A symlinked intermediate component of the store path is refused before
+# mkdir -p can walk out through it.
+SYMLINK_MID=$(mktemp -d "${TMPDIR_TEST}/symmid.XXXXXX")
+SYMLINK_MID_TARGET=$(mktemp -d "${TMPDIR_TEST}/symmidtarget.XXXXXX")
+SYMLINK_MID_COMP=${R1#/}
+ln -s -- "$SYMLINK_MID_TARGET" "$SYMLINK_MID/${SYMLINK_MID_COMP%%/*}"
+SM=()
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw SM "$SYMLINK_MID" "$D1" 2>/dev/null
+[[ $? -eq 1 && ${#SM[@]} -eq 0 ]] && ok "refuses a symlinked component in the store path" \
+    || fail "symlinked store path component accepted"
+[[ -z "$(ls -A -- "$SYMLINK_MID_TARGET")" ]] \
+    && ok "does not create the tree through the store symlink" \
+    || fail "created a tree through the store symlink"
 
 EMPTY_FUSE_PATH="${TMPDIR_TEST}/empty-fuse-path"
 mkdir -p "$EMPTY_FUSE_PATH"

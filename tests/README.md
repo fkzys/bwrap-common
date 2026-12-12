@@ -190,7 +190,7 @@ with an empty `PATH` so `xdg-dbus-proxy` is unavailable:
   or directory, a store that resolves to `/`, a path with `,`/`:`/`\`/newline
   or a `.bwrap` component, or a store inside the overlaid directory return 2
   and append nothing; a missing `fuse-overlayfs`, an overlay tree already held
-  by another run, an unopenable lock file, a symlinked `.bwrap` tree component,
+  by another run, an unopenable lock file, a symlink in the store's tree path,
   or a missing `flock` for a store return 1
 - nested directories bind ancestors before descendants
 - store mode locks each overlay tree, allows disjoint trees under one store,
