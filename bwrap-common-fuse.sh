@@ -35,8 +35,8 @@ _bwrap_fuse_lock() {
         return 0
     fi
     local _lockfd
-    if ! exec {_lockfd}>"$1/.lock" 2>/dev/null; then
-        echo "bwrap_fuse_rw: cannot open lock: $1/.lock" >&2
+    if ! exec {_lockfd}>"$1/lock" 2>/dev/null; then
+        echo "bwrap_fuse_rw: cannot open lock: $1/lock" >&2
         return 1
     fi
     if flock -n "$_lockfd" 2>/dev/null; then
@@ -54,7 +54,7 @@ _bwrap_fuse_cleanup() {
     _fusermount=fusermount3
     command -v "$_fusermount" >/dev/null 2>&1 || _fusermount=fusermount
     for _tmp in "${_BWRAP_FUSE_DIRS[@]}"; do
-        _merged="$_tmp/merged"
+        _merged="$_tmp/.bwrap/merged"
         _unmounted=0
         _lazy=0
         if "$_fusermount" -u "$_merged" 2>/dev/null; then
@@ -79,7 +79,7 @@ _bwrap_fuse_cleanup() {
             rm -rf -- "$_tmp" 2>/dev/null || true
         fi
     done
-    # Release the store locks held by this run.
+    # Release the tree locks held by this run.
     _bwrap_fuse_close_locks
     _BWRAP_FUSE_DIRS=()
     _BWRAP_FUSE_KEEP=()
@@ -207,7 +207,7 @@ bwrap_fuse_rw() {
         _dirs=("${_sorted[@]}")
     fi
 
-    local _uid _gid _tmp _fusermount
+    local _uid _gid _tmp _meta _fusermount
     _uid=$(id -u)
     _gid=$(id -g)
     _fusermount=fusermount3
@@ -216,19 +216,24 @@ bwrap_fuse_rw() {
         if (( _use_store )); then
             # One subtree per DIR so a shared store stays reusable.
             _tmp="${_store}${_resolved}"
-            if ! mkdir -p -- "$_tmp"; then
-                echo "bwrap_fuse_rw: cannot create overlay tree: $_tmp" >&2
-                return 1
-            fi
-            _bwrap_fuse_lock "$_tmp" || return 1
-            # Clear a mount left on merged by an aborted run, only if mounted.
-            if ! command -v mountpoint >/dev/null 2>&1 ||
-               mountpoint -q -- "$_tmp/merged" 2>/dev/null; then
-                "$_fusermount" -uz "$_tmp/merged" 2>/dev/null || true
-            fi
         elif ! _tmp=$(mktemp -d); then
             echo "bwrap_fuse_rw: cannot create overlay directory" >&2
             return 1
+        fi
+        # Overlay internals live under a reserved ".bwrap" dir so a normal
+        # directory named upper/work/merged cannot collide with them.
+        _meta="$_tmp/.bwrap"
+        if ! mkdir -p -- "$_tmp" "$_meta"; then
+            echo "bwrap_fuse_rw: cannot create overlay tree: $_tmp" >&2
+            return 1
+        fi
+        if (( _use_store )); then
+            _bwrap_fuse_lock "$_meta" || return 1
+            # Clear a mount left on merged by an aborted run, only if mounted.
+            if ! command -v mountpoint >/dev/null 2>&1 ||
+               mountpoint -q -- "$_meta/merged" 2>/dev/null; then
+                "$_fusermount" -uz "$_meta/merged" 2>/dev/null || true
+            fi
         fi
         _BWRAP_FUSE_DIRS+=("$_tmp")
         if (( _use_store )); then
@@ -236,8 +241,8 @@ bwrap_fuse_rw() {
         fi
 
         # Overlayfs needs an empty workdir; keep upper for reuse.
-        rm -rf -- "$_tmp/work" 2>/dev/null || true
-        if ! mkdir -p -- "$_tmp/upper" "$_tmp/work" "$_tmp/merged"; then
+        rm -rf -- "$_meta/work" 2>/dev/null || true
+        if ! mkdir -p -- "$_meta/upper" "$_meta/work" "$_meta/merged"; then
             echo "bwrap_fuse_rw: cannot prepare overlay for: $_resolved" >&2
             return 1
         fi
@@ -246,14 +251,14 @@ bwrap_fuse_rw() {
         if ! (
             _bwrap_fuse_close_locks
             fuse-overlayfs \
-                -o "lowerdir=$_resolved,upperdir=$_tmp/upper,workdir=$_tmp/work,squash_to_uid=$_uid,squash_to_gid=$_gid" \
-                "$_tmp/merged"
+                -o "lowerdir=$_resolved,upperdir=$_meta/upper,workdir=$_meta/work,squash_to_uid=$_uid,squash_to_gid=$_gid" \
+                "$_meta/merged"
         ); then
             echo "bwrap_fuse_rw: fuse-overlayfs failed for: $_resolved" >&2
             return 1
         fi
 
-        _bwrap_fuse_arr+=(--bind "$_tmp/merged" "$_resolved")
+        _bwrap_fuse_arr+=(--bind "$_meta/merged" "$_resolved")
     done
     return 0
 }

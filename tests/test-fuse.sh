@@ -167,9 +167,9 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
     bwrap_fuse_rw S "$STORE" "$D1"
 [[ $? -eq 0 && ${#S[@]} -eq 3 ]] && ok "store mode mounts one view" || fail "store mode failed"
 grep -q "lowerdir=$R1" "$FUSE_LOG" && ok "store view uses the directory as lower layer" || fail "store lowerdir missing"
-grep -q "upperdir=$STORE$R1/upper" "$FUSE_LOG" \
+grep -q "upperdir=$STORE$R1/.bwrap/upper" "$FUSE_LOG" \
     && ok "store keeps the upper layer under the mirrored path" || fail "store upperdir missing"
-[[ -d "$STORE$R1/upper" && -d "$STORE$R1/work" && -d "$STORE$R1/merged" ]] \
+[[ -d "$STORE$R1/.bwrap/upper" && -d "$STORE$R1/.bwrap/work" && -d "$STORE$R1/.bwrap/merged" ]] \
     && ok "store holds the overlay tree" || fail "overlay tree missing"
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
 [[ ${#_BWRAP_FUSE_DIRS[@]} -eq 0 ]] && ok "store cleanup resets the registry" || fail "registry not reset"
@@ -180,7 +180,7 @@ S2=()
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
     bwrap_fuse_rw S2 "$STORE" "$D1" "$D2"
 [[ $? -eq 0 && ${#S2[@]} -eq 6 ]] && ok "one store serves several directories" || fail "store multi-dir failed"
-[[ -d "$STORE$R1/upper" && -d "$STORE$R2/upper" ]] \
+[[ -d "$STORE$R1/.bwrap/upper" && -d "$STORE$R2/.bwrap/upper" ]] \
     && ok "each directory gets its own store subtree" || fail "per-directory store subtree missing"
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
 
@@ -225,7 +225,7 @@ fi
 
 # An unopenable lock file is an error, not a silent pass.
 LOCK_BLOCKED=$(mktemp -d "${TMPDIR_TEST}/lockblock.XXXXXX")
-mkdir -p "$LOCK_BLOCKED$R1/.lock"
+mkdir -p "$LOCK_BLOCKED$R1/.bwrap/lock"
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
     bwrap_fuse_rw H "$LOCK_BLOCKED" "$D1" 2>/dev/null
 [[ $? -eq 1 && ${#H[@]} -eq 0 ]] && ok "fails when the tree lock cannot be opened" \
@@ -308,7 +308,7 @@ EOF
         bwrap_fuse_rw I2 "$INH_STORE" "$D1" || exit $?
         bwrap_exec "${I2[@]}" -- /bin/true
     )
-    grep -qF -- "$INH_STORE$R1/.lock" "$FD_LOG" \
+    grep -qF -- "$INH_STORE$R1/.bwrap/lock" "$FD_LOG" \
         && fail "tree lock fd leaked into bwrap" || ok "tree lock fd is not inherited by bwrap"
 else
     skip "lock fd inheritance (flock not available)"
@@ -353,7 +353,7 @@ if command -v fuse-overlayfs >/dev/null 2>&1 && [[ -e /dev/fuse ]]; then
     INT_STORE=$(mktemp -d "${TMPDIR_TEST}/int-store.XXXXXX")
     INT=()
     if bwrap_fuse_rw INT "$INT_STORE" "$INT_DIR"; then
-        INT_MERGED="${_BWRAP_FUSE_DIRS[0]}/merged"
+        INT_MERGED="${_BWRAP_FUSE_DIRS[0]}/.bwrap/merged"
         if printf 'new\n' > "$INT_MERGED/probe" 2>/dev/null; then
             ok "real fuse-overlayfs view is writable"
         else

@@ -180,8 +180,8 @@ with an empty `PATH` so `xdg-dbus-proxy` is unavailable:
 `bwrap_fuse_rw` is tested with fake `fuse-overlayfs`, `fusermount3`, and
 `mountpoint` binaries on `PATH`:
 
-- the store argument keeps the `upper`/`work`/`merged` tree under a path across
-  runs; `tmpfs`/`no`/`none` uses a throwaway tree
+- the store argument keeps a `.bwrap` tree (`upper`/`work`/`merged`) under a
+  path across runs; `tmpfs`/`no`/`none` uses a throwaway tree
 - each directory gets one `fuse-overlayfs` mount and one `--bind` of the merged
   view over its own path; the same resolved directory mounts once
 - options use the directory as `lowerdir` and squash ownership to the caller's

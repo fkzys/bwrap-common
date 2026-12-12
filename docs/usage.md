@@ -125,8 +125,8 @@ bwrap_gui_finish A
 bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
 ```
 
-- `STORE` — directory holding the `upper`/`work`/`merged` tree, one subtree per
-  DIR mirroring its resolved path, reused on the next run; `tmpfs`, `no`,
+- `STORE` — directory holding a `.bwrap` tree (`upper`/`work`/`merged`) per
+  DIR, mirroring its resolved path and reused on the next run; `tmpfs`, `no`,
   `none` use a throwaway tree in `$TMPDIR`
 - Each overlay tree is locked for the run and a stale mount on it is cleared
   first; a second run sharing the tree fails
