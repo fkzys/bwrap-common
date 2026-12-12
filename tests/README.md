@@ -186,14 +186,19 @@ with an empty `PATH` so `xdg-dbus-proxy` is unavailable:
   view over its own path; the same resolved directory mounts once
 - options use the directory as `lowerdir` and squash ownership to the caller's
   uid/gid
-- a relative path, `/`, a non-directory, a missing array name, or an invalid
-  store return 2 and append nothing; a missing `fuse-overlayfs` returns 1
-- cleanup unmounts each view, removes throwaway trees, keeps store trees, and
-  resets the registry
+- a relative path, `/`, a non-directory, a missing array name, a missing store
+  or directory, a store that resolves to `/`, a path with `,`/`:`/`\`/newline,
+  or a store inside the overlaid directory return 2 and append nothing; a
+  missing `fuse-overlayfs` returns 1; a store already held by another run
+  returns 1
+- nested directories bind ancestors before descendants
+- store mode takes an exclusive lock and releases it on cleanup
+- cleanup unmounts each view, removes throwaway trees, keeps store trees, warns
+  on a lazy or still-mounted view, and resets the registry
 - `bwrap_exec` runs bwrap as a child while overlays are mounted, preserves the
   child status, and its cleanup removes the overlay
-- when unmount fails and the view is still mounted, cleanup warns and keeps the
-  tree
+- a real `fuse-overlayfs` integration test runs when the binary and `/dev/fuse`
+  are present and is skipped otherwise
 
 ### Architecture table cross-check (`arch-table-check.sh`)
 

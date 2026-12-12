@@ -19,7 +19,10 @@ EOF
 cat > "${FUSE_FAKEBIN}/fusermount3" << 'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${FAKE_UMOUNT_LOG:?}"
-exit "${FAKE_UMOUNT_RC:-0}"
+case "${1:-}" in
+    -uz) exit "${FAKE_UMOUNT_LAZY_RC:-0}" ;;
+    *) exit "${FAKE_UMOUNT_RC:-0}" ;;
+esac
 EOF
 cat > "${FUSE_FAKEBIN}/mountpoint" << 'EOF'
 #!/usr/bin/env bash
@@ -112,6 +115,43 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
     bwrap_fuse_rw H "$NOT_A_DIR" "$D1" 2>/dev/null
 [[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a non-directory store" || fail "non-directory store accepted"
 
+bwrap_fuse_rw H 2>/dev/null
+[[ $? -eq 2 ]] && ok "rejects a missing store" || fail "missing store accepted"
+bwrap_fuse_rw H tmpfs 2>/dev/null
+[[ $? -eq 2 ]] && ok "rejects a missing directory" || fail "missing directory accepted"
+
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H "/." "$D1" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "refuses /. as store" || fail "/. store accepted"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H "//" "$D1" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "refuses // as store" || fail "// store accepted"
+
+BAD_DIR="${TMPDIR_TEST}/bad:name,dir"
+mkdir -p "$BAD_DIR"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H tmpfs "$BAD_DIR" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a directory with , or : in its name" || fail "unsafe directory accepted"
+
+BAD_STORE="${TMPDIR_TEST}/bad,store"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H "$BAD_STORE" "$D1" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a store with , in its path" || fail "unsafe store accepted"
+
+NL_DIR="${TMPDIR_TEST}/nl"$'\n'"name"
+mkdir -p "$NL_DIR"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H tmpfs "$NL_DIR" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a directory with a newline in its name" || fail "newline directory accepted"
+
+OVL_PARENT=$(mktemp -d "${TMPDIR_TEST}/ovl.XXXXXX")
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H "$OVL_PARENT/child" "$OVL_PARENT" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a store inside the directory" || fail "store inside directory accepted"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H "$OVL_PARENT" "$OVL_PARENT" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a store equal to the directory" || fail "store equal to directory accepted"
+
 EMPTY_FUSE_PATH="${TMPDIR_TEST}/empty-fuse-path"
 mkdir -p "$EMPTY_FUSE_PATH"
 I=()
@@ -143,6 +183,39 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
 [[ -d "$STORE$R1/upper" && -d "$STORE$R2/upper" ]] \
     && ok "each directory gets its own store subtree" || fail "per-directory store subtree missing"
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
+
+# Ancestors bind before descendants so an outer overlay cannot hide an inner one.
+NEST=$(mktemp -d "${TMPDIR_TEST}/nest.XXXXXX")
+mkdir -p "$NEST/sub"
+: > "$FUSE_LOG"
+N=()
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw N tmpfs "$NEST/sub" "$NEST"
+NRES=$?
+[[ $NRES -eq 0 && ${#N[@]} -eq 6 && "${N[2]}" == "$NEST" && "${N[5]}" == "$NEST/sub" ]] \
+    && ok "binds ancestors before descendants" || fail "nested bind order: rc=$NRES args=${N[*]}"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
+
+# A store is locked so two runs cannot share one upper layer.
+if command -v flock >/dev/null 2>&1; then
+    LOCKSTORE=$(mktemp -d "${TMPDIR_TEST}/lock.XXXXXX")
+    L1=()
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+        bwrap_fuse_rw L1 "$LOCKSTORE" "$D1"
+    [[ $? -eq 0 && ${#L1[@]} -eq 3 ]] && ok "acquires the store lock" || fail "store lock not acquired"
+    L2=()
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+        bwrap_fuse_rw L2 "$LOCKSTORE" "$D1" 2>/dev/null
+    [[ $? -eq 1 && ${#L2[@]} -eq 0 ]] && ok "refuses a store held by another run" || fail "busy store accepted"
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
+    L3=()
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+        bwrap_fuse_rw L3 "$LOCKSTORE" "$D1"
+    [[ $? -eq 0 && ${#L3[@]} -eq 3 ]] && ok "releases the store lock on cleanup" || fail "store lock not released"
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
+else
+    skip "store lock (flock not available)"
+fi
 
 FAKE_BWRAP_BIN="${TMPDIR_TEST}/fuse-fake-bwrap"
 mkdir -p "$FAKE_BWRAP_BIN"
@@ -180,7 +253,8 @@ K=()
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
     bwrap_fuse_rw K tmpfs "$M"
 KTMP="${K[1]%/merged}"
-PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" FAKE_UMOUNT_RC=1 FAKE_MOUNTPOINT_RC=0 \
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" FAKE_UMOUNT_RC=1 FAKE_UMOUNT_LAZY_RC=1 \
+    FAKE_MOUNTPOINT_RC=0 \
     _bwrap_fuse_cleanup 2>"${TMPDIR_TEST}/fuse-still-mounted.err"
 grep -q "overlay still mounted" "${TMPDIR_TEST}/fuse-still-mounted.err" \
     && ok "warns when the overlay could not be unmounted" || fail "missing still-mounted warning"
@@ -188,3 +262,45 @@ grep -q "overlay still mounted" "${TMPDIR_TEST}/fuse-still-mounted.err" \
 rm -rf -- "$KTMP"
 _BWRAP_FUSE_DIRS=()
 _BWRAP_FUSE_KEEP=()
+_BWRAP_FUSE_LOCKS=()
+
+# A successful lazy unmount warns because the FUSE daemon may still hold the mount.
+: > "$UMOUNT_LOG"
+LM=$(mktemp -d "${TMPDIR_TEST}/rw4.XXXXXX")
+LZ=()
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw LZ tmpfs "$LM"
+LZTMP="${LZ[1]%/merged}"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" FAKE_UMOUNT_RC=1 FAKE_UMOUNT_LAZY_RC=0 \
+    _bwrap_fuse_cleanup 2>"${TMPDIR_TEST}/fuse-lazy.err"
+grep -q "lazy-unmounted" "${TMPDIR_TEST}/fuse-lazy.err" \
+    && ok "warns when the overlay is only lazily unmounted" || fail "missing lazy-unmount warning"
+[[ ! -d "$LZTMP" ]] && ok "removes the tree after a lazy unmount" || fail "tree left after lazy unmount"
+_BWRAP_FUSE_DIRS=()
+_BWRAP_FUSE_KEEP=()
+_BWRAP_FUSE_LOCKS=()
+
+# Real fuse-overlayfs when the kernel exposes /dev/fuse.
+if command -v fuse-overlayfs >/dev/null 2>&1 && [[ -e /dev/fuse ]]; then
+    INT_DIR=$(mktemp -d "${TMPDIR_TEST}/int-lower.XXXXXX")
+    INT_STORE=$(mktemp -d "${TMPDIR_TEST}/int-store.XXXXXX")
+    INT=()
+    if bwrap_fuse_rw INT "$INT_STORE" "$INT_DIR"; then
+        INT_MERGED="${_BWRAP_FUSE_DIRS[0]}/merged"
+        if printf 'new\n' > "$INT_MERGED/probe" 2>/dev/null; then
+            ok "real fuse-overlayfs view is writable"
+        else
+            fail "real fuse-overlayfs view is not writable"
+        fi
+        if [[ -e "$INT_DIR/probe" ]]; then
+            fail "real fuse-overlayfs write leaked to the lower layer"
+        else
+            ok "real fuse-overlayfs keeps the lower layer untouched"
+        fi
+        _bwrap_fuse_cleanup
+    else
+        fail "real fuse-overlayfs: bwrap_fuse_rw failed"
+    fi
+else
+    skip "real fuse-overlayfs integration (requires fuse-overlayfs and /dev/fuse)"
+fi
