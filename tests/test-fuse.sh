@@ -230,8 +230,9 @@ fi
 # The library is documented to be loaded from a helper function (_src pattern).
 # Load it that way in a fresh shell: a plain "declare -A" registry would be
 # function-local and cleanup would abort on the path subscript.
-LIB_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 SRC_FN_RC=0
+# _tests_root is set by test-base.sh, which test.sh sources before this file.
+# shellcheck disable=SC2154
 bash -c '
     set -euo pipefail
     _src() { local p; p=$1 && . "$p" || exit 1; }
@@ -240,7 +241,7 @@ bash -c '
     SF=()
     bwrap_fuse_rw SF tmpfs "$5"
     _bwrap_fuse_cleanup
-' _ "$LIB_ROOT" "$FUSE_FAKEBIN" "$FUSE_LOG" "$UMOUNT_LOG" "$D1" >/dev/null 2>&1 || SRC_FN_RC=$?
+' _ "$_tests_root" "$FUSE_FAKEBIN" "$FUSE_LOG" "$UMOUNT_LOG" "$D1" >/dev/null 2>&1 || SRC_FN_RC=$?
 if [[ $SRC_FN_RC -eq 0 ]]; then
     ok "works when sourced from a helper function"
 else
