@@ -97,10 +97,6 @@ Each overlay tree is locked for the run, so a second run sharing it fails
 instead of sharing one `upper`. A mount left on the reused tree by an aborted
 run is cleared before the next mount.
 
-Overlay internals live under a reserved `.bwrap` directory in each tree; do not
-overlay a host path containing a `.bwrap` component, since its tree would land
-inside another tree's internals.
-
 ## Seccomp
 
 ### Default blocklist

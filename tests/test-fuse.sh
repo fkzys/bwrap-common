@@ -138,6 +138,19 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
     bwrap_fuse_rw H "$BAD_STORE" "$D1" 2>/dev/null
 [[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a store with , in its path" || fail "unsafe store accepted"
 
+RESERVED_DIR="${TMPDIR_TEST}/nested/.bwrap/leaf"
+mkdir -p "$RESERVED_DIR"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H tmpfs "$RESERVED_DIR" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a directory with a reserved .bwrap component" \
+    || fail "reserved .bwrap directory accepted"
+
+RESERVED_STORE="${TMPDIR_TEST}/reserved/.bwrap"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H "$RESERVED_STORE" "$D1" 2>/dev/null
+[[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a store with a reserved .bwrap component" \
+    || fail "reserved .bwrap store accepted"
+
 NL_DIR="${TMPDIR_TEST}/nl"$'\n'"name"
 mkdir -p "$NL_DIR"
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \

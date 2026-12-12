@@ -19,6 +19,11 @@ _bwrap_fuse_path_safe() {
     [[ $1 != *[,:\\]* && $1 != *$'\n'* ]]
 }
 
+# True when a path has a reserved ".bwrap" component (overlay internals).
+_bwrap_fuse_reserved() {
+    [[ $1 == */.bwrap || $1 == */.bwrap/* ]]
+}
+
 # Close the tree-lock descriptors.  Called in a subshell before spawning the
 # FUSE daemon so it does not inherit (and hold) the lock.
 _bwrap_fuse_close_locks() {
@@ -145,6 +150,10 @@ bwrap_fuse_rw() {
             echo "bwrap_fuse_rw: store path contains a character fuse-overlayfs splits on: $_store" >&2
             return 2
         fi
+        if _bwrap_fuse_reserved "$_store"; then
+            echo "bwrap_fuse_rw: store path contains a reserved .bwrap component: $_store" >&2
+            return 2
+        fi
         if ! mkdir -p -- "$_store"; then
             echo "bwrap_fuse_rw: cannot create store: $_store" >&2
             return 1
@@ -175,6 +184,10 @@ bwrap_fuse_rw() {
         fi
         if ! _bwrap_fuse_path_safe "$_resolved"; then
             echo "bwrap_fuse_rw: path contains a character fuse-overlayfs splits on: $_resolved" >&2
+            return 2
+        fi
+        if _bwrap_fuse_reserved "$_resolved"; then
+            echo "bwrap_fuse_rw: path contains a reserved .bwrap component: $_resolved" >&2
             return 2
         fi
         [[ -n ${_seen[$_resolved]:-} ]] && continue

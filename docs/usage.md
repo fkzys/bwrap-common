@@ -132,8 +132,8 @@ bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
   first; a second run sharing the tree fails
 - Duplicate resolved paths mount once; nested directories bind ancestors first
 - Returns `2` for a relative store, a store resolving to `/`, a path with
-  `,`/`:`/`\`, a store inside the overlaid directory, a non-directory, or an
-  unresolvable path
+  `,`/`:`/`\`, a `.bwrap` component, a store inside the overlaid directory, a
+  non-directory, or an unresolvable path
 - Returns `1` when `fuse-overlayfs` is missing or fails, the store cannot be
   created, or another run holds the store lock
 

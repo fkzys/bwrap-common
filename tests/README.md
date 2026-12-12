@@ -187,10 +187,10 @@ with an empty `PATH` so `xdg-dbus-proxy` is unavailable:
 - options use the directory as `lowerdir` and squash ownership to the caller's
   uid/gid
 - a relative path, `/`, a non-directory, a missing array name, a missing store
-  or directory, a store that resolves to `/`, a path with `,`/`:`/`\`/newline,
-  or a store inside the overlaid directory return 2 and append nothing; a
-  missing `fuse-overlayfs` returns 1; an overlay tree already held by another
-  run, or an unopenable lock file, returns 1
+  or directory, a store that resolves to `/`, a path with `,`/`:`/`\`/newline
+  or a `.bwrap` component, or a store inside the overlaid directory return 2
+  and append nothing; a missing `fuse-overlayfs` returns 1; an overlay tree
+  already held by another run, or an unopenable lock file, returns 1
 - nested directories bind ancestors before descendants
 - store mode locks each overlay tree, allows disjoint trees under one store,
   releases the locks on cleanup, warns when `flock` is unavailable, and never
