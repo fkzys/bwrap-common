@@ -230,9 +230,9 @@ fi
 # The library is documented to be loaded from a helper function (_src pattern).
 # Load it that way in a fresh shell: a plain "declare -A" registry would be
 # function-local and cleanup would abort on the path subscript.
+# _tests_root comes from test-base.sh; fall back to $PWD if run out of order.
+SRC_FN_ERR="${TMPDIR_TEST}/fuse-src-fn.err"
 SRC_FN_RC=0
-# _tests_root is set by test-base.sh, which test.sh sources before this file.
-# shellcheck disable=SC2154
 bash -c '
     set -euo pipefail
     _src() { local p; p=$1 && . "$p" || exit 1; }
@@ -241,11 +241,12 @@ bash -c '
     SF=()
     bwrap_fuse_rw SF tmpfs "$5"
     _bwrap_fuse_cleanup
-' _ "$_tests_root" "$FUSE_FAKEBIN" "$FUSE_LOG" "$UMOUNT_LOG" "$D1" >/dev/null 2>&1 || SRC_FN_RC=$?
+' _ "${_tests_root:-$PWD}" "$FUSE_FAKEBIN" "$FUSE_LOG" "$UMOUNT_LOG" "$D1" \
+    >/dev/null 2>"$SRC_FN_ERR" || SRC_FN_RC=$?
 if [[ $SRC_FN_RC -eq 0 ]]; then
     ok "works when sourced from a helper function"
 else
-    fail "sourcing from a helper function breaks the overlay registry (rc=$SRC_FN_RC)"
+    fail "sourcing from a helper function breaks the overlay registry (rc=$SRC_FN_RC, stderr=$(cat "$SRC_FN_ERR" 2>/dev/null))"
 fi
 
 # An overlay tree is locked so two runs cannot share one upper layer.
