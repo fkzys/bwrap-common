@@ -36,8 +36,8 @@ _bwrap_fuse_close_locks() {
 # Lock one overlay tree so a second run cannot share its upper layer.
 _bwrap_fuse_lock() {
     if ! command -v flock >/dev/null 2>&1; then
-        _bwrap_warn "bwrap_fuse_rw: flock not found; $1 is not lock-protected"
-        return 0
+        echo "bwrap_fuse_rw: flock not found; refusing unlocked store: $1" >&2
+        return 1
     fi
     local _lockfd
     if ! exec {_lockfd}>"$1/lock" 2>/dev/null; then
@@ -220,7 +220,7 @@ bwrap_fuse_rw() {
         _dirs=("${_sorted[@]}")
     fi
 
-    local _uid _gid _tmp _meta _fusermount
+    local _uid _gid _tmp _meta _fusermount _part
     _uid=$(id -u)
     _gid=$(id -g)
     _fusermount=fusermount3
@@ -240,6 +240,18 @@ bwrap_fuse_rw() {
             echo "bwrap_fuse_rw: cannot create overlay tree: $_tmp" >&2
             return 1
         fi
+        # A symlinked component would let rm -rf and mkdir follow the link out
+        # of the tree, so refuse it before touching anything.
+        if [[ -L $_meta ]]; then
+            echo "bwrap_fuse_rw: refusing symlink in overlay tree: $_meta" >&2
+            return 1
+        fi
+        for _part in upper work merged; do
+            if [[ -L $_meta/$_part ]]; then
+                echo "bwrap_fuse_rw: refusing symlink in overlay tree: $_meta/$_part" >&2
+                return 1
+            fi
+        done
         if (( _use_store )); then
             _bwrap_fuse_lock "$_meta" || return 1
             # Clear a mount left on merged by an aborted run, only if mounted.

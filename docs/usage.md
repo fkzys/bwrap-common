@@ -135,7 +135,8 @@ bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
   `,`/`:`/`\`, a `.bwrap` component, a store inside the overlaid directory, a
   non-directory, or an unresolvable path
 - Returns `1` when `fuse-overlayfs` is missing or fails, the store cannot be
-  created, or another run holds the store lock
+  created, `flock` is missing, another run holds the store lock, or a component
+  of the store's `.bwrap` tree is a symlink
 
 ## D-Bus
 

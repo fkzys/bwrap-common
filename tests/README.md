@@ -189,12 +189,13 @@ with an empty `PATH` so `xdg-dbus-proxy` is unavailable:
 - a relative path, `/`, a non-directory, a missing array name, a missing store
   or directory, a store that resolves to `/`, a path with `,`/`:`/`\`/newline
   or a `.bwrap` component, or a store inside the overlaid directory return 2
-  and append nothing; a missing `fuse-overlayfs` returns 1; an overlay tree
-  already held by another run, or an unopenable lock file, returns 1
+  and append nothing; a missing `fuse-overlayfs`, an overlay tree already held
+  by another run, an unopenable lock file, a symlinked `.bwrap` tree component,
+  or a missing `flock` for a store return 1
 - nested directories bind ancestors before descendants
 - store mode locks each overlay tree, allows disjoint trees under one store,
-  releases the locks on cleanup, warns when `flock` is unavailable, and never
-  leaks the lock descriptor into bwrap
+  releases the locks on cleanup, refuses an unlocked store when `flock` is
+  unavailable, and never leaks the lock descriptor into bwrap
 - cleanup unmounts each view, removes throwaway trees, keeps store trees, warns
   on a lazy or still-mounted view, and resets the registry
 - `bwrap_exec` runs bwrap as a child while overlays are mounted, preserves the

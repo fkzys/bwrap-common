@@ -165,6 +165,32 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
     bwrap_fuse_rw H "$OVL_PARENT" "$OVL_PARENT" 2>/dev/null
 [[ $? -eq 2 && ${#H[@]} -eq 0 ]] && ok "rejects a store equal to the directory" || fail "store equal to directory accepted"
 
+# A symlinked .bwrap in the store is refused and its target left untouched.
+SYMLINK_STORE=$(mktemp -d "${TMPDIR_TEST}/symstore.XXXXXX")
+SYMLINK_TARGET=$(mktemp -d "${TMPDIR_TEST}/symtarget.XXXXXX")
+: > "$SYMLINK_TARGET/keep"
+mkdir -p "$SYMLINK_STORE$R1"
+ln -s -- "$SYMLINK_TARGET" "$SYMLINK_STORE$R1/.bwrap"
+SY=()
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw SY "$SYMLINK_STORE" "$D1" 2>"${TMPDIR_TEST}/fuse-symlink.err"
+[[ $? -eq 1 && ${#SY[@]} -eq 0 ]] && ok "refuses a symlinked .bwrap in the store" \
+    || fail "symlinked .bwrap accepted"
+[[ -f "$SYMLINK_TARGET/keep" && ! -e "$SYMLINK_TARGET/upper" ]] \
+    && ok "leaves the symlink target untouched" || fail "symlink target was modified"
+grep -q "refusing symlink in overlay tree" "${TMPDIR_TEST}/fuse-symlink.err" \
+    && ok "reports the symlinked overlay component" || fail "missing symlink error"
+
+# A symlinked upper/work/merged inside .bwrap is refused before it is followed.
+SYMLINK_COMP=$(mktemp -d "${TMPDIR_TEST}/symcomp.XXXXXX")
+mkdir -p "$SYMLINK_COMP$R1/.bwrap" "$SYMLINK_TARGET/upper-target"
+ln -s -- "$SYMLINK_TARGET/upper-target" "$SYMLINK_COMP$R1/.bwrap/upper"
+SC=()
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw SC "$SYMLINK_COMP" "$D1" 2>/dev/null
+[[ $? -eq 1 && ${#SC[@]} -eq 0 ]] && ok "refuses a symlinked tree component in .bwrap" \
+    || fail "symlinked tree component accepted"
+
 EMPTY_FUSE_PATH="${TMPDIR_TEST}/empty-fuse-path"
 mkdir -p "$EMPTY_FUSE_PATH"
 I=()
@@ -283,7 +309,7 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
 [[ $? -eq 1 && ${#H[@]} -eq 0 ]] && ok "fails when the tree lock cannot be opened" \
     || fail "unopenable tree lock ignored"
 
-# No flock in PATH: still works, but warns it is not lock-protected.
+# No flock in PATH: a store cannot be locked, so the run is refused.
 if command -v flock >/dev/null 2>&1; then
     FUSE_MINBIN="${TMPDIR_TEST}/minbin"
     mkdir -p "$FUSE_MINBIN"
@@ -297,12 +323,12 @@ if command -v flock >/dev/null 2>&1; then
     NL=()
     PATH="$FUSE_MINBIN" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
         bwrap_fuse_rw NL "$NOLOCK_STORE" "$D1" 2>"${TMPDIR_TEST}/fuse-noflock.err"
-    [[ $? -eq 0 && ${#NL[@]} -eq 3 ]] && ok "runs without flock" || fail "no-flock run failed"
-    grep -q "not lock-protected" "${TMPDIR_TEST}/fuse-noflock.err" \
-        && ok "warns when flock is unavailable" || fail "missing no-flock warning"
+    [[ $? -eq 1 && ${#NL[@]} -eq 0 ]] && ok "refuses a store without flock" || fail "unlocked store accepted"
+    grep -q "refusing unlocked store" "${TMPDIR_TEST}/fuse-noflock.err" \
+        && ok "reports the missing flock" || fail "missing no-flock error"
     PATH="$FUSE_MINBIN" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
 else
-    skip "no-flock warning (flock not available)"
+    skip "store without flock (flock not available)"
 fi
 
 FAKE_BWRAP_BIN="${TMPDIR_TEST}/fuse-fake-bwrap"
