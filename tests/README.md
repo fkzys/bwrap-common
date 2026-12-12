@@ -4,7 +4,7 @@
 
 | File | Language | Framework | What it tests |
 |------|----------|-----------|---------------|
-| `tests/test.sh` | Bash | Custom assertions | Source guard, public function definitions, VERSION, and unit/composite coverage for base helpers, GUI setup/finish, seccomp, D-Bus, and exec; details in the sections below |
+| `tests/test.sh` | Bash | Custom assertions | Source guard, public function definitions, VERSION, and unit/composite coverage for base helpers, GUI setup/finish, seccomp, D-Bus, FUSE overlays, and exec; details in the sections below |
 | `tests/seccomp-check.sh` | Bash + fixtures C | Self-contained probe | Builds `bwrap-seccomp-gen`, compiles `seccomp/default.conf` at runtime, runs the `tests/fixtures/seccomp-probe.c` probe in a real `bwrap --unshare-all` sandbox, invokes every rule from `seccomp/default.conf`, checks `EPERM`/`ENOSYS`, verifies argument conditions (`clone`, `ioctl`, `personality`), and fails if a config rule has no test or the filter is inactive |
 | `tests/arch-table-check.sh` | Bash + `bwrap-seccomp-gen` | Generator/table cross-check | Generates a minimal BPF blob with `--arch` for each known architecture and compares header bytes 12–15 with `_bwrap_seccomp_arch_magic()`; architectures that libseccomp cannot cross-add are reported as `SKIP` |
 
@@ -12,7 +12,7 @@ Support files (sourced or compiled, not run directly):
 
 - `tests/harness.sh` — assertion (`ok`/`fail`/`section`/`summary`) and array-inspection helpers
 - `tests/setup.sh` — sources the library, creates `TMPDIR_TEST`, and builds the seccomp fixtures and fake generator
-- `tests/test-base.sh`, `tests/test-gui.sh`, `tests/test-seccomp.sh`, `tests/test-dbus.sh`, `tests/test-exec.sh` — test sections sourced by `test.sh`
+- `tests/test-base.sh`, `tests/test-gui.sh`, `tests/test-seccomp.sh`, `tests/test-dbus.sh`, `tests/test-fuse.sh`, `tests/test-exec.sh` — test sections sourced by `test.sh`
 - `tests/fixtures/seccomp-probe.c`, `tests/fixtures/seccomp-extra-probe.c` — C probes compiled by `seccomp-check.sh`
 
 ## Running
@@ -47,11 +47,11 @@ The test script provides a minimal assertion framework and array inspection help
 
 ### Source guard
 
-Verifies that sourcing `bwrap-common.sh` a second time does not error — the `_BWRAP_COMMON_LOADED` guard variable prevents double initialization. A second check sources the entry point from a foreign working directory in a clean shell and confirms the seccomp and D-Bus modules are loaded, pinning the loader's path resolution. A third check sources the entry point through a symlink and confirms its sibling modules still load, pinning the symlink resolution.
+Verifies that sourcing `bwrap-common.sh` a second time does not error — the `_BWRAP_COMMON_LOADED` guard variable prevents double initialization. A second check sources the entry point from a foreign working directory in a clean shell and confirms the seccomp, D-Bus, and FUSE modules are loaded, pinning the loader's path resolution. A third check sources the entry point through a symlink and confirms its sibling modules still load, pinning the symlink resolution.
 
 ### Function definitions
 
-Iterates over all 30 expected public functions and verifies each is defined via `declare -f`. This catches renames, typos, or accidental deletions.
+Iterates over all 31 expected public functions and verifies each is defined via `declare -f`. This catches renames, typos, or accidental deletions.
 
 ### Individual function tests
 
@@ -174,6 +174,26 @@ with an empty `PATH` so `xdg-dbus-proxy` is unavailable:
   the valid-rule control run is what attributes the rejection to the bare
   `--call` rather than to the bus address. If `xdg-dbus-proxy` is missing the
   test fails instead of skipping
+
+### Writable overlay tests
+
+`bwrap_fuse_rw` is tested with fake `fuse-overlayfs`, `fusermount3`, and
+`mountpoint` binaries on `PATH`:
+
+- the store argument keeps the `upper`/`work`/`merged` tree under a path across
+  runs; `tmpfs`/`no`/`none` uses a throwaway tree
+- each directory gets one `fuse-overlayfs` mount and one `--bind` of the merged
+  view over its own path; the same resolved directory mounts once
+- options use the directory as `lowerdir` and squash ownership to the caller's
+  uid/gid
+- a relative path, `/`, a non-directory, a missing array name, or an invalid
+  store return 2 and append nothing; a missing `fuse-overlayfs` returns 1
+- cleanup unmounts each view, removes throwaway trees, keeps store trees, and
+  resets the registry
+- `bwrap_exec` runs bwrap as a child while overlays are mounted, preserves the
+  child status, and its cleanup removes the overlay
+- when unmount fails and the view is still mounted, cleanup warns and keeps the
+  tree
 
 ### Architecture table cross-check (`arch-table-check.sh`)
 

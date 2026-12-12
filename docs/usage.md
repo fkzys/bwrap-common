@@ -31,6 +31,7 @@
 | `bwrap_seccomp` | Compile `seccomp/default.conf` (optionally merged with extra rules) or a syscall allowlist at runtime, then add one `--seccomp` descriptor |
 | `bwrap_resolve_files` | Resolve file arguments to bind mounts; `--layout=leaf` <mark>(+)</mark>: mount each argument itself) or `--layout=parent` (mount its containing directory); `--` ends option parsing; the filesystem root is always refused, both layouts refuse `$HOME` and its ancestors (descendants stay bindable), and parent falls back to the argument when the containing directory would expose them; returns non-zero when a non-try bind is refused for `$HOME`/an ancestor, while `*-try` modes return 0 |
 | `bwrap_bind_dir` | Create state dirs on host + add `--bind` |
+| `bwrap_fuse_rw` | Give each DIR a writable `fuse-overlayfs` view and append `--bind`; `$2` is the `STORE` directory (or `tmpfs`/`no`/`none` for a throwaway view in `$TMPDIR`); refuses relative paths, `/` and non-directories, drops duplicate resolved paths, and registers cleanup with `bwrap_exec`; requires `fuse-overlayfs` |
 | `bwrap_ro_bind_dir` | Bind pre-existing dirs read-only, skip missing |
 | `bwrap_ssh_agent` | SSH agent socket forwarding |
 | `bwrap_hardened_malloc` | Preload hardened_malloc: full `default` when omitted, or `light`; fails if the selected library is missing |
@@ -110,6 +111,35 @@ bwrap_exec "${A[@]}" -- /usr/bin/app "${ARGS[@]}"
 A hard `--ro-bind`/`--bind`/`--dev-bind` returns non-zero when `$HOME` or an
 ancestor is refused; the mount is skipped but the path stays in `ARGS`.
 `--ro-bind-try` (and other `*-try` modes) return zero instead.
+
+## Writable overlays
+
+`bwrap_fuse_rw ARRAYNAME STORE DIR...` gives each DIR a writable
+`fuse-overlayfs` view and adds `--bind` for the merged view, so the sandbox can
+write to it without touching the host lower layer:
+
+```sh
+A=()
+bwrap_gui_setup A
+bwrap_fuse_rw A "${XDG_CACHE_HOME}/app/store" /usr/bin
+bwrap_gui_finish A
+bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
+```
+
+`STORE` holds the overlay's `upper`/`work`/`merged` tree (one subtree per DIR,
+mirroring its resolved path) and is reused on the next run. Pass `tmpfs`, `no`,
+or `none` for a throwaway tree in `$TMPDIR`:
+
+```sh
+bwrap_fuse_rw A tmpfs /usr/bin
+```
+
+Store trees stay on exit; throwaway trees are removed by the `bwrap_exec`
+cleanup trap, so use `bwrap_exec`, not `exec bwrap`.
+
+Returns 2 for a relative store path, `/`, a non-directory, or an unresolvable
+store; 1 when `fuse-overlayfs` is missing or fails, or the store cannot be
+created. Duplicate resolved paths mount once.
 
 ## D-Bus
 
