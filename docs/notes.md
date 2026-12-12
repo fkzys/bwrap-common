@@ -92,9 +92,9 @@ Ownership is squashed to the caller's uid/gid, so host root files show as the
 sandbox user (or `root` under `--uid 0`) instead of `65534` (`nobody`). On-disk
 ownership and `chown` are unchanged.
 
-A store is locked for the run, so a second run on the same store fails instead
-of sharing one `upper`. A mount left on the reused tree by an aborted run is
-cleared before the next mount.
+Each overlay tree is locked for the run, so a second run sharing it fails
+instead of sharing one `upper`. A mount left on the reused tree by an aborted
+run is cleared before the next mount.
 
 ## Seccomp
 

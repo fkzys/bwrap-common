@@ -128,8 +128,8 @@ bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
 - `STORE` — directory holding the `upper`/`work`/`merged` tree, one subtree per
   DIR mirroring its resolved path, reused on the next run; `tmpfs`, `no`,
   `none` use a throwaway tree in `$TMPDIR`
-- A store is locked for the run and a stale mount on a reused tree is cleared
-  first; a second run on a locked store fails
+- Each overlay tree is locked for the run and a stale mount on it is cleared
+  first; a second run sharing the tree fails
 - Duplicate resolved paths mount once; nested directories bind ancestors first
 - Returns `2` for a relative store, a store resolving to `/`, a path with
   `,`/`:`/`\`, a store inside the overlaid directory, a non-directory, or an

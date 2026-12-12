@@ -857,7 +857,10 @@ _bwrap_run() {
 
     local _bwrap_pid _rc=0
 
-    bwrap "$@" <&0 &
+    (
+        _bwrap_fuse_close_locks
+        exec bwrap "$@"
+    ) <&0 &
     _bwrap_pid=$!
     _bwrap_seccomp_close_refresh_fds
     _bwrap_fcitx_close_fds

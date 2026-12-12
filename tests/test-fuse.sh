@@ -186,35 +186,71 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
 
 # Ancestors bind before descendants so an outer overlay cannot hide an inner one.
 NEST=$(mktemp -d "${TMPDIR_TEST}/nest.XXXXXX")
-mkdir -p "$NEST/sub"
+mkdir -p "$NEST/sub/deep"
 : > "$FUSE_LOG"
 N=()
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
-    bwrap_fuse_rw N tmpfs "$NEST/sub" "$NEST"
+    bwrap_fuse_rw N tmpfs "$NEST/sub/deep" "$NEST" "$NEST/sub"
 NRES=$?
-[[ $NRES -eq 0 && ${#N[@]} -eq 6 && "${N[2]}" == "$NEST" && "${N[5]}" == "$NEST/sub" ]] \
+[[ $NRES -eq 0 && ${#N[@]} -eq 9 && "${N[2]}" == "$NEST" &&
+   "${N[5]}" == "$NEST/sub" && "${N[8]}" == "$NEST/sub/deep" ]] \
     && ok "binds ancestors before descendants" || fail "nested bind order: rc=$NRES args=${N[*]}"
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
 
-# A store is locked so two runs cannot share one upper layer.
+# An overlay tree is locked so two runs cannot share one upper layer.
 if command -v flock >/dev/null 2>&1; then
     LOCKSTORE=$(mktemp -d "${TMPDIR_TEST}/lock.XXXXXX")
     L1=()
     PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
         bwrap_fuse_rw L1 "$LOCKSTORE" "$D1"
-    [[ $? -eq 0 && ${#L1[@]} -eq 3 ]] && ok "acquires the store lock" || fail "store lock not acquired"
+    [[ $? -eq 0 && ${#L1[@]} -eq 3 ]] && ok "acquires the overlay tree lock" || fail "tree lock not acquired"
     L2=()
     PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
         bwrap_fuse_rw L2 "$LOCKSTORE" "$D1" 2>/dev/null
-    [[ $? -eq 1 && ${#L2[@]} -eq 0 ]] && ok "refuses a store held by another run" || fail "busy store accepted"
+    [[ $? -eq 1 && ${#L2[@]} -eq 0 ]] && ok "refuses a tree held by another run" || fail "busy tree accepted"
+    L4=()
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+        bwrap_fuse_rw L4 "$LOCKSTORE" "$D2"
+    [[ $? -eq 0 && ${#L4[@]} -eq 3 ]] && ok "one store serves disjoint trees concurrently" \
+        || fail "shared store rejected other directory"
     PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
     L3=()
     PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
         bwrap_fuse_rw L3 "$LOCKSTORE" "$D1"
-    [[ $? -eq 0 && ${#L3[@]} -eq 3 ]] && ok "releases the store lock on cleanup" || fail "store lock not released"
+    [[ $? -eq 0 && ${#L3[@]} -eq 3 ]] && ok "releases the tree lock on cleanup" || fail "tree lock not released"
     PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
 else
-    skip "store lock (flock not available)"
+    skip "overlay tree lock (flock not available)"
+fi
+
+# An unopenable lock file is an error, not a silent pass.
+LOCK_BLOCKED=$(mktemp -d "${TMPDIR_TEST}/lockblock.XXXXXX")
+mkdir -p "$LOCK_BLOCKED$R1/.lock"
+PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+    bwrap_fuse_rw H "$LOCK_BLOCKED" "$D1" 2>/dev/null
+[[ $? -eq 1 && ${#H[@]} -eq 0 ]] && ok "fails when the tree lock cannot be opened" \
+    || fail "unopenable tree lock ignored"
+
+# No flock in PATH: still works, but warns it is not lock-protected.
+if command -v flock >/dev/null 2>&1; then
+    FUSE_MINBIN="${TMPDIR_TEST}/minbin"
+    mkdir -p "$FUSE_MINBIN"
+    for _tool in realpath id mkdir mktemp rm bash; do
+        ln -sf "$(command -v "$_tool")" "$FUSE_MINBIN/$_tool"
+    done
+    for _tool in fuse-overlayfs fusermount3 mountpoint; do
+        ln -sf "${FUSE_FAKEBIN}/$_tool" "$FUSE_MINBIN/$_tool"
+    done
+    NOLOCK_STORE=$(mktemp -d "${TMPDIR_TEST}/nolock.XXXXXX")
+    NL=()
+    PATH="$FUSE_MINBIN" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+        bwrap_fuse_rw NL "$NOLOCK_STORE" "$D1" 2>"${TMPDIR_TEST}/fuse-noflock.err"
+    [[ $? -eq 0 && ${#NL[@]} -eq 3 ]] && ok "runs without flock" || fail "no-flock run failed"
+    grep -q "not lock-protected" "${TMPDIR_TEST}/fuse-noflock.err" \
+        && ok "warns when flock is unavailable" || fail "missing no-flock warning"
+    PATH="$FUSE_MINBIN" FAKE_UMOUNT_LOG="$UMOUNT_LOG" _bwrap_fuse_cleanup
+else
+    skip "no-flock warning (flock not available)"
 fi
 
 FAKE_BWRAP_BIN="${TMPDIR_TEST}/fuse-fake-bwrap"
@@ -246,6 +282,37 @@ EXEC_RC=$?
 UMOUNTED_MERGED=$(tail -n 1 "$UMOUNT_LOG" | awk '{print $2}')
 [[ -n "$UMOUNTED_MERGED" && ! -d "${UMOUNTED_MERGED%/merged}" ]] \
     && ok "bwrap_exec cleanup removes the overlay" || fail "overlay not cleaned after bwrap_exec"
+
+# The store lock is held by the caller only; bwrap and the sandbox must not see it.
+if command -v flock >/dev/null 2>&1; then
+    FD_LOG="${TMPDIR_TEST}/fuse-fd-inherit.log"
+    FD_BWRAP_BIN="${TMPDIR_TEST}/fuse-fd-bwrap"
+    mkdir -p "$FD_BWRAP_BIN"
+    cat > "${FD_BWRAP_BIN}/bwrap" << 'EOF'
+#!/usr/bin/env bash
+for _f in /proc/self/fd/*; do
+    readlink "$_f" 2>/dev/null
+done > "${FAKE_FD_LOG:?}"
+exit 0
+EOF
+    chmod +x "${FD_BWRAP_BIN}/bwrap"
+    INH_STORE=$(mktemp -d "${TMPDIR_TEST}/inherit.XXXXXX")
+    (
+        trap - EXIT
+        export PATH="${FUSE_FAKEBIN}:${FD_BWRAP_BIN}:${PATH}"
+        export FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" FAKE_FD_LOG="$FD_LOG"
+        _BWRAP_FUSE_DIRS=(); _BWRAP_FUSE_KEEP=(); _BWRAP_FUSE_LOCKS=()
+        _BWRAP_DBUS_PROXY_PIDS=(); _BWRAP_DBUS_PROXY_SOCKETS=()
+        _BWRAP_ARGS_FDS=(); _BWRAP_SECCOMP_REFRESH_FDS=(); _BWRAP_EXEC_BUNDLED=0
+        I2=()
+        bwrap_fuse_rw I2 "$INH_STORE" "$D1" || exit $?
+        bwrap_exec "${I2[@]}" -- /bin/true
+    )
+    grep -qF -- "$INH_STORE$R1/.lock" "$FD_LOG" \
+        && fail "tree lock fd leaked into bwrap" || ok "tree lock fd is not inherited by bwrap"
+else
+    skip "lock fd inheritance (flock not available)"
+fi
 
 : > "$UMOUNT_LOG"
 M=$(mktemp -d "${TMPDIR_TEST}/rw3.XXXXXX")

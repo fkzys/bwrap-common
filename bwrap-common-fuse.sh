@@ -19,9 +19,38 @@ _bwrap_fuse_path_safe() {
     [[ $1 != *[,:\\]* && $1 != *$'\n'* ]]
 }
 
+# Close the tree-lock descriptors.  Called in a subshell before spawning the
+# FUSE daemon so it does not inherit (and hold) the lock.
+_bwrap_fuse_close_locks() {
+    local _lfd
+    for _lfd in "${_BWRAP_FUSE_LOCKS[@]}"; do
+        exec {_lfd}>&- 2>/dev/null || true
+    done
+}
+
+# Lock one overlay tree so a second run cannot share its upper layer.
+_bwrap_fuse_lock() {
+    if ! command -v flock >/dev/null 2>&1; then
+        _bwrap_warn "bwrap_fuse_rw: flock not found; $1 is not lock-protected"
+        return 0
+    fi
+    local _lockfd
+    if ! exec {_lockfd}>"$1/.lock" 2>/dev/null; then
+        echo "bwrap_fuse_rw: cannot open lock: $1/.lock" >&2
+        return 1
+    fi
+    if flock -n "$_lockfd" 2>/dev/null; then
+        _BWRAP_FUSE_LOCKS+=("$_lockfd")
+        return 0
+    fi
+    exec {_lockfd}>&- 2>/dev/null || true
+    echo "bwrap_fuse_rw: overlay tree in use by another run: $1" >&2
+    return 1
+}
+
 # Unmount every overlay; store trees survive for reuse.
 _bwrap_fuse_cleanup() {
-    local _tmp _merged _fusermount _unmounted _lazy _lfd
+    local _tmp _merged _fusermount _unmounted _lazy
     _fusermount=fusermount3
     command -v "$_fusermount" >/dev/null 2>&1 || _fusermount=fusermount
     for _tmp in "${_BWRAP_FUSE_DIRS[@]}"; do
@@ -51,9 +80,7 @@ _bwrap_fuse_cleanup() {
         fi
     done
     # Release the store locks held by this run.
-    for _lfd in "${_BWRAP_FUSE_LOCKS[@]}"; do
-        eval "exec ${_lfd}>&-" 2>/dev/null || true
-    done
+    _bwrap_fuse_close_locks
     _BWRAP_FUSE_DIRS=()
     _BWRAP_FUSE_KEEP=()
     _BWRAP_FUSE_LOCKS=()
@@ -122,19 +149,6 @@ bwrap_fuse_rw() {
             echo "bwrap_fuse_rw: cannot create store: $_store" >&2
             return 1
         fi
-        # One flock per store so concurrent runs cannot share one upper layer.
-        if command -v flock >/dev/null 2>&1; then
-            local _lockfd
-            if exec {_lockfd}>"$_store/.lock"; then
-                if flock -n "$_lockfd" 2>/dev/null; then
-                    _BWRAP_FUSE_LOCKS+=("$_lockfd")
-                else
-                    exec {_lockfd}>&- 2>/dev/null || true
-                    echo "bwrap_fuse_rw: store is in use by another run: $_store" >&2
-                    return 1
-                fi
-            fi
-        fi
     fi
 
     _bwrap_install_cleanup
@@ -177,16 +191,18 @@ bwrap_fuse_rw() {
         done
     fi
 
-    # Ancestors first so an outer overlay does not hide an inner one.
+    # Order by nesting depth so an outer overlay never hides an inner one.
     if (( ${#_dirs[@]} > 1 )); then
-        local _ins _at
-        local -a _sorted=()
+        local _slashes _at
+        local -a _sorted=() _depth=()
         for _resolved in "${_dirs[@]}"; do
+            _slashes=${_resolved//[!\/]/}
             _at=0
-            while (( _at < ${#_sorted[@]} )) && (( ${#_sorted[_at]} <= ${#_resolved} )); do
+            while (( _at < ${#_sorted[@]} )) && (( ${#_depth[_at]} <= ${#_slashes} )); do
                 (( _at++ ))
             done
             _sorted=("${_sorted[@]:0:_at}" "$_resolved" "${_sorted[@]:_at}")
+            _depth=("${_depth[@]:0:_at}" "$_slashes" "${_depth[@]:_at}")
         done
         _dirs=("${_sorted[@]}")
     fi
@@ -200,8 +216,16 @@ bwrap_fuse_rw() {
         if (( _use_store )); then
             # One subtree per DIR so a shared store stays reusable.
             _tmp="${_store}${_resolved}"
-            # Clear a mount left on merged by an aborted run.
-            "$_fusermount" -uz "$_tmp/merged" 2>/dev/null || true
+            if ! mkdir -p -- "$_tmp"; then
+                echo "bwrap_fuse_rw: cannot create overlay tree: $_tmp" >&2
+                return 1
+            fi
+            _bwrap_fuse_lock "$_tmp" || return 1
+            # Clear a mount left on merged by an aborted run, only if mounted.
+            if ! command -v mountpoint >/dev/null 2>&1 ||
+               mountpoint -q -- "$_tmp/merged" 2>/dev/null; then
+                "$_fusermount" -uz "$_tmp/merged" 2>/dev/null || true
+            fi
         elif ! _tmp=$(mktemp -d); then
             echo "bwrap_fuse_rw: cannot create overlay directory" >&2
             return 1
@@ -217,9 +241,14 @@ bwrap_fuse_rw() {
             echo "bwrap_fuse_rw: cannot prepare overlay for: $_resolved" >&2
             return 1
         fi
-        if ! fuse-overlayfs \
-            -o "lowerdir=$_resolved,upperdir=$_tmp/upper,workdir=$_tmp/work,squash_to_uid=$_uid,squash_to_gid=$_gid" \
-            "$_tmp/merged"; then
+        # Close the tree lock in this subshell so the FUSE daemon cannot
+        # inherit and hold it.
+        if ! (
+            _bwrap_fuse_close_locks
+            fuse-overlayfs \
+                -o "lowerdir=$_resolved,upperdir=$_tmp/upper,workdir=$_tmp/work,squash_to_uid=$_uid,squash_to_gid=$_gid" \
+                "$_tmp/merged"
+        ); then
             echo "bwrap_fuse_rw: fuse-overlayfs failed for: $_resolved" >&2
             return 1
         fi
