@@ -181,15 +181,31 @@ PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUN
 grep -q "refusing symlink in overlay tree" "${TMPDIR_TEST}/fuse-symlink.err" \
     && ok "reports the symlinked overlay component" || fail "missing symlink error"
 
-# A symlinked upper/work/merged inside .bwrap is refused before it is followed.
-SYMLINK_COMP=$(mktemp -d "${TMPDIR_TEST}/symcomp.XXXXXX")
-mkdir -p "$SYMLINK_COMP$R1/.bwrap" "$SYMLINK_TARGET/upper-target"
-ln -s -- "$SYMLINK_TARGET/upper-target" "$SYMLINK_COMP$R1/.bwrap/upper"
-SC=()
+# A symlinked upper/work/merged inside .bwrap is refused before it is used.
+# The link target exists, so the old code mounted and returned 0.
+for _comp in upper work merged; do
+    SYMLINK_COMP=$(mktemp -d "${TMPDIR_TEST}/symcomp.XXXXXX")
+    mkdir -p "$SYMLINK_COMP$R1/.bwrap" "$SYMLINK_TARGET/$_comp-target"
+    ln -s -- "$SYMLINK_TARGET/$_comp-target" "$SYMLINK_COMP$R1/.bwrap/$_comp"
+    SC=()
+    PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
+        bwrap_fuse_rw SC "$SYMLINK_COMP" "$D1" 2>/dev/null
+    [[ $? -eq 1 && ${#SC[@]} -eq 0 ]] && ok "refuses a symlinked $_comp in .bwrap" \
+        || fail "symlinked $_comp accepted"
+done
+
+# A symlinked lock is refused before ">" can truncate its target.
+SYMLINK_LOCK=$(mktemp -d "${TMPDIR_TEST}/symlock.XXXXXX")
+mkdir -p "$SYMLINK_LOCK$R1/.bwrap"
+printf 'keep\n' > "$SYMLINK_TARGET/lock-target"
+ln -s -- "$SYMLINK_TARGET/lock-target" "$SYMLINK_LOCK$R1/.bwrap/lock"
+SL=()
 PATH="${FUSE_FAKEBIN}:${PATH}" FAKE_FUSE_LOG="$FUSE_LOG" FAKE_UMOUNT_LOG="$UMOUNT_LOG" \
-    bwrap_fuse_rw SC "$SYMLINK_COMP" "$D1" 2>/dev/null
-[[ $? -eq 1 && ${#SC[@]} -eq 0 ]] && ok "refuses a symlinked tree component in .bwrap" \
-    || fail "symlinked tree component accepted"
+    bwrap_fuse_rw SL "$SYMLINK_LOCK" "$D1" 2>/dev/null
+[[ $? -eq 1 && ${#SL[@]} -eq 0 ]] && ok "refuses a symlinked lock in the store" \
+    || fail "symlinked lock accepted"
+[[ $(<"$SYMLINK_TARGET/lock-target") == keep ]] \
+    && ok "does not truncate the lock symlink target" || fail "lock symlink target was truncated"
 
 # A symlinked intermediate component of the store path is refused before
 # mkdir -p can walk out through it.

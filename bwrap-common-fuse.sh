@@ -40,6 +40,11 @@ _bwrap_fuse_lock() {
         return 1
     fi
     local _lockfd
+    # Opening ">" truncates, so a symlinked lock would clobber its target.
+    if [[ -L $1/lock ]]; then
+        echo "bwrap_fuse_rw: refusing symlink in overlay tree: $1/lock" >&2
+        return 1
+    fi
     if ! exec {_lockfd}>"$1/lock" 2>/dev/null; then
         echo "bwrap_fuse_rw: cannot open lock: $1/lock" >&2
         return 1
@@ -220,7 +225,7 @@ bwrap_fuse_rw() {
         _dirs=("${_sorted[@]}")
     fi
 
-    local _uid _gid _tmp _meta _fusermount _part _probe
+    local _uid _gid _tmp _meta _fusermount _part _probe _link
     _uid=$(id -u)
     _gid=$(id -g)
     _fusermount=fusermount3
@@ -245,7 +250,14 @@ bwrap_fuse_rw() {
                 _probe=${_probe%/*}
             done
             if [[ $_probe != "$(realpath -e -- "$_probe" 2>/dev/null)" ]]; then
-                echo "bwrap_fuse_rw: refusing symlink in overlay tree: $_probe" >&2
+                # Name the symlinked component rather than the path that
+                # resolved through it (canonical store path => it is a link).
+                _link=$_probe
+                while [[ $_link != / && ! -L $_link ]]; do
+                    _link=${_link%/*}
+                done
+                [[ $_link == / ]] && _link=$_probe
+                echo "bwrap_fuse_rw: refusing symlink in overlay tree: $_link" >&2
                 return 1
             fi
         fi
