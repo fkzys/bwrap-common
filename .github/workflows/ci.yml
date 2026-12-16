@@ -30,10 +30,49 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: fkzys/fkzys-tools
+          ref: 5b2a3b724dc7ad2853928c37a6fcc68f99059e3c
+          path: .fkzys-tools
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y xdg-dbus-proxy
-      - run: bash tests/test.sh
+      - name: Run tests with coverage
+        run: bash .fkzys-tools/bin/bash-coverage -p . --min-coverage 80 --badge bash-coverage.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bash-coverage
+          path: bash-coverage.json
+          if-no-files-found: error
+
+  coverage-badge:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bash-coverage
+          path: badge-out
+      - name: Publish coverage badge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd badge-out
+          git init -q -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bash-coverage.json
+          git commit -q -m "chore: update coverage badge"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges
 
   s390x-shell:
     runs-on: ubuntu-latest
