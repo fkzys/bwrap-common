@@ -81,9 +81,10 @@ jobs:
       - uses: docker/setup-qemu-action@v4
       - name: Run shell tests and native arch table check on s390x
         run: |
+          # Public ECR mirror avoids Docker Hub pull rate limits.
           docker run --rm --platform linux/s390x \
             -v "$GITHUB_WORKSPACE:/src" -w /src \
-            ubuntu:24.04 bash -c '
+            public.ecr.aws/docker/library/ubuntu:24.04 bash -c '
               apt-get update >/dev/null
               apt-get install -y --no-install-recommends build-essential libseccomp-dev make xdg-dbus-proxy >/dev/null
               make BUILD_DIR=/tmp/bwrap-build build
