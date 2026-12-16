@@ -37,7 +37,7 @@ _bwrap_common_dir=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 }
 
 # Load implementation modules; this file is the only supported entry point.
-for _bwrap_module in bwrap-common-seccomp.sh bwrap-common-dbus.sh; do
+for _bwrap_module in bwrap-common-seccomp.sh bwrap-common-dbus.sh bwrap-common-fuse.sh; do
     if [[ ! -r "${_bwrap_common_dir}/${_bwrap_module}" ]]; then
         echo "bwrap-common: module not found: ${_bwrap_common_dir}/${_bwrap_module}" >&2
         unset -v _bwrap_common_dir _bwrap_module
@@ -48,6 +48,8 @@ done
 . "${_bwrap_common_dir}/bwrap-common-seccomp.sh" || { unset -v _bwrap_common_dir _bwrap_module; return 1; }
 # shellcheck source=./bwrap-common-dbus.sh disable=SC1091
 . "${_bwrap_common_dir}/bwrap-common-dbus.sh" || { unset -v _bwrap_common_dir _bwrap_module; return 1; }
+# shellcheck source=./bwrap-common-fuse.sh disable=SC1091
+. "${_bwrap_common_dir}/bwrap-common-fuse.sh" || { unset -v _bwrap_common_dir _bwrap_module; return 1; }
 unset -v _bwrap_common_dir _bwrap_module
 
 _BWRAP_COMMON_LOADED=1
@@ -605,6 +607,7 @@ _bwrap_install_cleanup() {
 # Internal: run pending cleanup: D-Bus proxies, seccomp descriptors, temp files.
 _bwrap_cleanup() {
     _bwrap_dbus_cleanup
+    _bwrap_fuse_cleanup
     _bwrap_seccomp_close_refresh_fds
     _bwrap_seccomp_close_fds
     _bwrap_seccomp_tmp_cleanup
@@ -846,7 +849,7 @@ _bwrap_args_open() {
 # Internal: run bwrap, either via exec or as a foreground child when proxies
 # are active.
 _bwrap_run() {
-    if [[ ${#_BWRAP_DBUS_PROXY_PIDS[@]} -eq 0 ]]; then
+    if [[ ${#_BWRAP_DBUS_PROXY_PIDS[@]} -eq 0 && ${#_BWRAP_FUSE_DIRS[@]} -eq 0 ]]; then
         exec bwrap "$@"
     fi
 
@@ -854,7 +857,10 @@ _bwrap_run() {
 
     local _bwrap_pid _rc=0
 
-    bwrap "$@" <&0 &
+    (
+        _bwrap_fuse_close_locks
+        exec bwrap "$@"
+    ) <&0 &
     _bwrap_pid=$!
     _bwrap_seccomp_close_refresh_fds
     _bwrap_fcitx_close_fds

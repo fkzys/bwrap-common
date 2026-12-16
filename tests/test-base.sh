@@ -25,7 +25,8 @@ _tests_root="$PWD"
     cd / || exit 1
     bash -c '. "$1/bwrap-common.sh" &&
         declare -f bwrap_seccomp >/dev/null 2>&1 &&
-        declare -f bwrap_dbus_common >/dev/null 2>&1' _ "$_tests_root"
+        declare -f bwrap_dbus_common >/dev/null 2>&1 &&
+        declare -f bwrap_fuse_rw >/dev/null 2>&1' _ "$_tests_root"
 ) && ok "entry point loads its modules from a foreign working directory" ||
     fail "entry point failed to load its modules from a foreign working directory"
 
@@ -36,7 +37,8 @@ _tests_root="$PWD"
     cd / || exit 1
     bash -c '. "$1/bwrap-common.sh" &&
         declare -f bwrap_seccomp >/dev/null 2>&1 &&
-        declare -f bwrap_dbus_common >/dev/null 2>&1' _ "$_symlink_dir"
+        declare -f bwrap_dbus_common >/dev/null 2>&1 &&
+        declare -f bwrap_fuse_rw >/dev/null 2>&1' _ "$_symlink_dir"
 ) && ok "symlinked entry point resolves its sibling modules" ||
     fail "symlinked entry point failed to find its modules"
 
@@ -49,7 +51,7 @@ FUNCTIONS=(
     bwrap_dbus_session bwrap_dbus_system bwrap_dbus_system_filtered bwrap_dbus_filtered bwrap_dbus_common
     bwrap_themes bwrap_fcitx
     bwrap_home_tmpfs bwrap_runtime_dir bwrap_env_base
-    bwrap_bind_dir bwrap_ro_bind_dir
+    bwrap_bind_dir bwrap_ro_bind_dir bwrap_fuse_rw
     bwrap_hardened_malloc bwrap_no_hardened_malloc
     bwrap_sandbox bwrap_seccomp bwrap_ssh_agent
     bwrap_resolve_files

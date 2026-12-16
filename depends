@@ -1,2 +1,3 @@
 system:bwrap
 system:libseccomp
+system:fuse-overlayfs

@@ -32,6 +32,7 @@ install:
 	install -Dm644 bwrap-common.sh $(DESTDIR)$(PREFIX)/lib/bwrap-common/bwrap-common.sh
 	install -Dm644 bwrap-common-seccomp.sh $(DESTDIR)$(PREFIX)/lib/bwrap-common/bwrap-common-seccomp.sh
 	install -Dm644 bwrap-common-dbus.sh $(DESTDIR)$(PREFIX)/lib/bwrap-common/bwrap-common-dbus.sh
+	install -Dm644 bwrap-common-fuse.sh $(DESTDIR)$(PREFIX)/lib/bwrap-common/bwrap-common-fuse.sh
 	install -Dm755 $(SECCOMP_GEN) $(DESTDIR)$(PREFIX)/lib/bwrap-common/bwrap-seccomp-gen
 	install -Dm644 seccomp/default.conf $(DESTDIR)$(PREFIX)/lib/bwrap-common/seccomp/default.conf
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/$(pkgname)/LICENSE

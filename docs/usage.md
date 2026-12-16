@@ -31,6 +31,7 @@
 | `bwrap_seccomp` | Compile `seccomp/default.conf` (optionally merged with extra rules) or a syscall allowlist at runtime, then add one `--seccomp` descriptor |
 | `bwrap_resolve_files` | Resolve file arguments to bind mounts; `--layout=leaf` <mark>(+)</mark>: mount each argument itself) or `--layout=parent` (mount its containing directory); `--` ends option parsing; the filesystem root is always refused, both layouts refuse `$HOME` and its ancestors (descendants stay bindable), and parent falls back to the argument when the containing directory would expose them; returns non-zero when a non-try bind is refused for `$HOME`/an ancestor, while `*-try` modes return 0 |
 | `bwrap_bind_dir` | Create state dirs on host + add `--bind` |
+| `bwrap_fuse_rw` | Writable `fuse-overlayfs` view per DIR, bound over its path; `$2` picks the store: a directory, or `tmpfs`/`no`/`none` |
 | `bwrap_ro_bind_dir` | Bind pre-existing dirs read-only, skip missing |
 | `bwrap_ssh_agent` | SSH agent socket forwarding |
 | `bwrap_hardened_malloc` | Preload hardened_malloc: full `default` when omitted, or `light`; fails if the selected library is missing |
@@ -110,6 +111,32 @@ bwrap_exec "${A[@]}" -- /usr/bin/app "${ARGS[@]}"
 A hard `--ro-bind`/`--bind`/`--dev-bind` returns non-zero when `$HOME` or an
 ancestor is refused; the mount is skipped but the path stays in `ARGS`.
 `--ro-bind-try` (and other `*-try` modes) return zero instead.
+
+## Writable overlays
+
+`bwrap_fuse_rw ARRAYNAME STORE DIR...` appends `--bind` args for each DIR; run
+the result under `bwrap_exec` so the cleanup trap unmounts the views.
+
+```sh
+A=()
+bwrap_gui_setup A
+bwrap_fuse_rw A "${XDG_CACHE_HOME}/app/store" /usr/bin
+bwrap_gui_finish A
+bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
+```
+
+- `STORE` — directory holding a `.bwrap` tree (`upper`/`work`/`merged`) per
+  DIR, mirroring its resolved path and reused on the next run; `tmpfs`, `no`,
+  `none` use a throwaway tree in `$TMPDIR`
+- Each overlay tree is locked for the run and a stale mount on it is cleared
+  first; a second run sharing the tree fails
+- Duplicate resolved paths mount once; nested directories bind ancestors first
+- Returns `2` for a relative store, a store resolving to `/`, a path with
+  `,`/`:`/`\`, a `.bwrap` component, a store inside the overlaid directory, a
+  non-directory, or an unresolvable path
+- Returns `1` when `fuse-overlayfs` is missing or fails, the store cannot be
+  created, `flock` is missing, another run holds the store lock, or a symlink
+  appears in the store's overlay tree path
 
 ## D-Bus
 

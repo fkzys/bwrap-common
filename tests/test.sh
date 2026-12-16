@@ -18,6 +18,7 @@ _tests_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$_tests_dir/test-gui.sh"
 . "$_tests_dir/test-seccomp.sh"
 . "$_tests_dir/test-dbus.sh"
+. "$_tests_dir/test-fuse.sh"
 . "$_tests_dir/test-exec.sh"
 
 summary

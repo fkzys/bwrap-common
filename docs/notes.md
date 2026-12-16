@@ -78,6 +78,25 @@ nothing to proxy.
 `xdg-dbus-proxy` versions before 0.1.7 have CVE-2026-34080 (an eavesdrop filter
 bypass). Keep the package updated through your distribution.
 
+### Writable overlays
+
+`bwrap_fuse_rw` mounts a `fuse-overlayfs` view per directory with the host path
+as the lower layer. A `STORE` keeps a `.bwrap` tree (`upper`/`work`/`merged`)
+per directory between runs; `tmpfs`/`no`/`none` uses a throwaway tree in
+`$TMPDIR`. The merged view is
+bound over the same path and unmounted by the `bwrap_exec` cleanup trap.
+
+Use `bwrap_exec`, not `exec bwrap`: `exec bwrap` bypasses the cleanup and leaks
+the mount.
+
+Ownership is squashed to the caller's uid/gid, so host root files show as the
+sandbox user (or `root` under `--uid 0`) instead of `65534` (`nobody`). On-disk
+ownership and `chown` are unchanged.
+
+Each overlay tree is locked for the run, so a second run sharing it fails
+instead of sharing one `upper`. A mount left on the reused tree by an aborted
+run is cleared before the next mount.
+
 ## Seccomp
 
 ### Default blocklist

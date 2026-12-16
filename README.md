@@ -13,6 +13,7 @@ takes an array variable name and appends bwrap arguments to it via nameref.
         - [Low-level helpers](docs/usage.md#low-level-helpers)
         - [High-level composites](docs/usage.md#high-level-composites)
     - [Resolving file arguments](docs/usage.md#resolving-file-arguments)
+    - [Writable overlays](docs/usage.md#writable-overlays)
     - [D-Bus](docs/usage.md#d-bus)
         - [Session-bus rules](docs/usage.md#session-bus-rules)
         - [Adding system-bus access](docs/usage.md#adding-system-bus-access)
@@ -53,7 +54,7 @@ sudo make install
 ```
 
 `make build` builds only `build/bwrap-seccomp-gen`, the seccomp rule compiler.
-`make install` installs the library entry point and its two modules, the
+`make install` installs the library entry point and its three modules, the
 generator, and `seccomp/default.conf`; no BPF blob is generated or installed.
 It fails with an error if the generator has not been built yet.
 `gcc` and the `libseccomp` headers are required to build the generator.
@@ -135,6 +136,7 @@ bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
 | `/usr/lib/bwrap-common/bwrap-common.sh` | Library entry point (public API); sources the internal modules below |
 | `/usr/lib/bwrap-common/bwrap-common-seccomp.sh` | seccomp internals (sourced by the entry point) |
 | `/usr/lib/bwrap-common/bwrap-common-dbus.sh` | filtered D-Bus internals (sourced by the entry point) |
+| `/usr/lib/bwrap-common/bwrap-common-fuse.sh` | writable FUSE overlay internals (sourced by the entry point) |
 | `/usr/lib/bwrap-common/bwrap-seccomp-gen` | Runtime rule compiler |
 | `/usr/lib/bwrap-common/seccomp/default.conf` | Default blocklist source, compiled at runtime |
 | `seccomp/default.conf` | Default blocklist source in the repo |
@@ -147,6 +149,7 @@ bwrap_exec "${A[@]}" -- /usr/bin/app "$@"
 - `gcc`
 - [verify-lib](https://github.com/fkzys/verify-lib) (recommended for integrity verification before sourcing)
 - `xdg-dbus-proxy` (required for `filtered` D-Bus mode)
+- `fuse-overlayfs` (required for `bwrap_fuse_rw`)
 
 - [hardened_malloc](https://github.com/fkzys/hardened_malloc) (required; opt out with `malloc=no`)
 
